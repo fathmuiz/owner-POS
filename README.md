@@ -10,6 +10,13 @@ Aplikasi kasir sederhana untuk membantu mengelola penjualan Ayam Gepuk Portal.
 - Buat dan bagikan struk PDF, serta ekspor ringkasan penjualan ke CSV.
 - Tersedia layar masuk, pendaftaran, dan pemulihan kata sandi.
 
+## Tech stack
+
+- React Native dan Expo
+- TypeScript
+- Expo Router untuk navigasi
+- SQLite untuk penyimpanan transaksi lokal
+
 ## Menjalankan aplikasi
 
 Pastikan Node.js sudah terpasang, lalu jalankan:
