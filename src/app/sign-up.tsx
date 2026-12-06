@@ -1,0 +1,264 @@
+import { useState } from 'react';
+import {
+  Alert,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { Stack, router } from 'expo-router';
+import ScreenContainer from '@/components/screen-container';
+
+export default function SignUpScreen() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
+
+  const handleSubmit = () => {
+    const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+
+    if (!isValidEmail) {
+      Alert.alert('Email tidak valid', 'Masukkan alamat email yang benar.');
+      return;
+    }
+
+    if (password.length < 8) {
+      Alert.alert('Password belum valid', 'Password minimal 8 karakter.');
+      return;
+    }
+
+    Alert.alert(
+      'Pendaftaran belum tersedia',
+      'Form ini belum terhubung ke proses pembuatan akun.',
+    );
+  };
+
+  return (
+    <ScreenContainer>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={styles.content}>
+        <View style={styles.header}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
+            onPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/');
+              }
+            }}
+            style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.backArrow}>‹</Text>
+          </Pressable>
+          <Text style={styles.title}>Sign Up</Text>
+        </View>
+
+        <View style={styles.form}>
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              accessibilityLabel="Email"
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              placeholder="Email"
+              placeholderTextColor="#2A3256"
+              returnKeyType="next"
+              style={styles.input}
+              value={email}
+              onChangeText={setEmail}
+            />
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.label}>Password</Text>
+            <View style={styles.passwordField}>
+              <TextInput
+                accessibilityLabel="Password"
+                autoCapitalize="none"
+                autoComplete="new-password"
+                placeholder="Minimal 8 Karakter"
+                placeholderTextColor="#2A3256"
+                returnKeyType="done"
+                secureTextEntry={!passwordVisible}
+                style={styles.passwordInput}
+                value={password}
+                onChangeText={setPassword}
+                onSubmitEditing={handleSubmit}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={passwordVisible ? 'Sembunyikan password' : 'Tampilkan password'}
+                accessibilityState={{ selected: passwordVisible }}
+                onPress={() => setPasswordVisible((visible) => !visible)}
+                style={({ pressed }) => [styles.visibilityButton, pressed && styles.pressed]}
+              >
+                <View style={passwordVisible ? styles.openEye : styles.closedEye}>
+                  {passwordVisible ? (
+                    <View style={styles.eyePupil} />
+                  ) : (
+                    <>
+                      <View style={[styles.lash, styles.leftLash]} />
+                      <View style={[styles.lash, styles.middleLash]} />
+                      <View style={[styles.lash, styles.rightLash]} />
+                    </>
+                  )}
+                </View>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleSubmit}
+          style={({ pressed }) => [styles.submitButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.submitLabel}>Login</Text>
+        </Pressable>
+      </View>
+    </ScreenContainer>
+  );
+}
+
+const styles = StyleSheet.create({
+
+  content: {
+    flex: 1,
+    paddingHorizontal: 24,
+    paddingTop: 20,
+  },
+  header: {
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backButton: {
+    position: 'absolute',
+    left: 0,
+    top: 3,
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 8,
+    backgroundColor: '#DEA70E',
+  },
+  backArrow: {
+    color: '#FFFFFF',
+    fontSize: 30,
+    fontWeight: '300',
+    lineHeight: 34,
+    transform: [{ translateY: -4 }],
+  },
+  title: {
+    color: '#DA291C',
+    fontSize: 19,
+    fontWeight: '600',
+  },
+  form: {
+    gap: 16,
+    marginTop: 39,
+  },
+  fieldGroup: {
+    gap: 9,
+  },
+  label: {
+    color: '#2A3256',
+    fontSize: 16,
+    lineHeight: 20,
+  },
+  input: {
+    height: 56,
+    paddingHorizontal: 24,
+    borderRadius: 16,
+    backgroundColor: '#F2F2F2',
+    color: '#000000',
+    fontSize: 12,
+  },
+  passwordField: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 24,
+    paddingRight: 18,
+    borderRadius: 16,
+    backgroundColor: '#F2F2F2',
+  },
+  passwordInput: {
+    flex: 1,
+    height: '100%',
+    padding: 0,
+    color: '#000000',
+    fontSize: 12,
+  },
+  visibilityButton: {
+    width: 28,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closedEye: {
+    width: 16,
+    height: 8,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    borderBottomWidth: 2,
+    borderBottomColor: '#000000',
+    borderRadius: 10,
+  },
+  lash: {
+    position: 'absolute',
+    top: -2,
+    width: 2,
+    height: 5,
+    borderRadius: 1,
+    backgroundColor: '#000000',
+  },
+  leftLash: {
+    left: 1,
+    transform: [{ rotate: '-40deg' }],
+  },
+  middleLash: {
+    left: 7,
+    transform: [{ rotate: '0deg' }],
+  },
+  rightLash: {
+    right: 1,
+    transform: [{ rotate: '40deg' }],
+  },
+  openEye: {
+    width: 16,
+    height: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#000000',
+    borderRadius: 10,
+  },
+  eyePupil: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#000000',
+  },
+  submitButton: {
+    height: 57,
+    marginTop: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+    backgroundColor: '#DEA70E',
+  },
+  submitLabel: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '500',
+  },
+  pressed: {
+    opacity: 0.82,
+  },
+});
