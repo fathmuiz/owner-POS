@@ -165,11 +165,13 @@ function AddButton({
 
 function ProductCard({
   product,
+  availableStock,
   compact,
   grid,
   onAdd,
 }: {
   product: PosProduct;
+  availableStock: number;
   compact: boolean;
   grid: boolean;
   onAdd: () => void;
@@ -193,7 +195,7 @@ function ProductCard({
         <Text numberOfLines={2} style={[styles.productName, compact && styles.compactProductName]}>
           {product.name}
         </Text>
-        <Text style={[styles.stockText, compact && styles.compactStockText]}>Stock: {product.stock}</Text>
+        <Text style={[styles.stockText, compact && styles.compactStockText]}>Stok tersedia: {availableStock}</Text>
         <View style={[styles.priceRow, compact && styles.compactPriceRow]}>
           <Text style={[styles.priceText, compact && styles.compactPriceText, !grid && styles.listPriceText]}>
             {formatRupiah(product.price)}

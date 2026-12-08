@@ -26,6 +26,34 @@ type StoredTransaction = Omit<SaleTransaction, 'items'>;
 
 type StoredSaleItem = SaleItem;
 
+async function decreaseStockForItems(database: SQLiteDatabase, items: SaleItem[]) {
+  for (const item of items) {
+    const builtInStockResult = await database.runAsync(
+      `UPDATE builtin_product_stock
+        SET stock = stock - ?
+        WHERE product_id = ? AND stock >= ?`,
+      item.quantity,
+      item.productId,
+      item.quantity,
+    );
+
+    if (builtInStockResult.changes === 1) continue;
+
+    const savedProductStockResult = await database.runAsync(
+      `UPDATE products
+        SET stock = stock - ?
+        WHERE CAST(id AS TEXT) = ? AND stock >= ?`,
+      item.quantity,
+      item.productId,
+      item.quantity,
+    );
+
+    if (savedProductStockResult.changes !== 1) {
+      throw new Error(`Stok ${item.productName} tidak cukup. Muat ulang katalog dan periksa jumlah stoknya.`);
+    }
+  }
+}
+
 export async function saveTransaction(database: SQLiteDatabase, transaction: SaleTransaction) {
   await database.withTransactionAsync(async () => {
     await database.runAsync(
@@ -54,6 +82,10 @@ export async function saveTransaction(database: SQLiteDatabase, transaction: Sal
         item.subtotal,
       );
     }
+
+    if (transaction.status === 'paid') {
+      await decreaseStockForItems(database, transaction.items);
+    }
   });
 }
 
@@ -62,17 +94,32 @@ export async function markTransactionPaid(
   transactionId: string,
   paidAt: string,
 ) {
-  const result = await database.runAsync(
-    `UPDATE transactions
-      SET payment_status = 'paid', created_at = ?
-      WHERE id = ? AND payment_status = 'pending'`,
-    paidAt,
-    transactionId,
-  );
+  await database.withTransactionAsync(async () => {
+    const result = await database.runAsync(
+      `UPDATE transactions
+        SET payment_status = 'paid', created_at = ?
+        WHERE id = ? AND payment_status = 'pending'`,
+      paidAt,
+      transactionId,
+    );
 
-  if (result.changes !== 1) {
-    throw new Error('Transaksi tidak ditemukan atau tidak lagi menunggu pembayaran.');
-  }
+    if (result.changes !== 1) {
+      throw new Error('Transaksi tidak ditemukan atau tidak lagi menunggu pembayaran.');
+    }
+
+    const items = await database.getAllAsync<StoredSaleItem>(
+      `SELECT
+        product_id AS productId,
+        product_name AS productName,
+        quantity,
+        unit_price AS unitPrice,
+        subtotal
+      FROM transaction_items
+      WHERE transaction_id = ?`,
+      transactionId,
+    );
+    await decreaseStockForItems(database, items);
+  });
 }
 
 export async function markTransactionCancelled(database: SQLiteDatabase, transactionId: string) {
