@@ -35,6 +35,13 @@
       ],
       "expo-sqlite",
       "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "GepukPOS memerlukan akses foto untuk menambahkan foto produk.",
+          "microphonePermission": false
+        }
+      ],
       "expo-status-bar",
       "expo-web-browser",
       "expo-sharing"

@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type PropsWithChildren } from 'react';
 import { allProducts, type PosProduct } from '@/data/pos-products';
 
 export type CartState = Record<string, number>;
@@ -6,6 +6,8 @@ export type CartState = Record<string, number>;
 type CartContextValue = {
   cart: CartState;
   cartProducts: PosProduct[];
+  catalogProducts: PosProduct[];
+  registerProducts: (products: PosProduct[]) => void;
   itemCount: number;
   total: number;
   addProduct: (product: PosProduct) => boolean;
@@ -18,10 +20,19 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: PropsWithChildren) {
   const [cart, setCart] = useState<CartState>({});
+  const [catalogProducts, setCatalogProducts] = useState(allProducts);
+
+  const registerProducts = useCallback((products: PosProduct[]) => {
+    setCatalogProducts((currentProducts) => {
+      const productsById = new Map(currentProducts.map((product) => [product.id, product]));
+      products.forEach((product) => productsById.set(product.id, product));
+      return [...productsById.values()];
+    });
+  }, []);
 
   const cartProducts = useMemo(
-    () => allProducts.filter((product) => (cart[product.id] ?? 0) > 0),
-    [cart],
+    () => catalogProducts.filter((product) => (cart[product.id] ?? 0) > 0),
+    [cart, catalogProducts],
   );
   const itemCount = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0);
   const total = cartProducts.reduce(
@@ -60,8 +71,19 @@ export function CartProvider({ children }: PropsWithChildren) {
   const clearCart = () => setCart({});
 
   const value = useMemo(
-    () => ({ cart, cartProducts, itemCount, total, addProduct, changeQuantity, removeProduct, clearCart }),
-    [cart, cartProducts, itemCount, total, addProduct, changeQuantity, removeProduct, clearCart],
+    () => ({
+      cart,
+      cartProducts,
+      catalogProducts,
+      registerProducts,
+      itemCount,
+      total,
+      addProduct,
+      changeQuantity,
+      removeProduct,
+      clearCart,
+    }),
+    [cart, cartProducts, catalogProducts, registerProducts, itemCount, total, addProduct, changeQuantity, removeProduct, clearCart],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

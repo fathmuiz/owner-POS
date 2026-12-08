@@ -1,5 +1,6 @@
 export type HomeCategory = 'Makanan' | 'Minuman';
-export type ProductGroup = HomeCategory | 'Paket Portal';
+export type ProductCategory = HomeCategory | 'Paket Portal';
+export type ProductGroup = ProductCategory;
 
 export type ProductImageSource = number | { uri: string } | null;
 
@@ -10,6 +11,8 @@ export type PosProduct = {
   price: number;
   image: ProductImageSource;
   stock: number;
+  costPrice?: number;
+  sku?: string | null;
 };
 
 // Data ini dipakai untuk tampilan dan dapat diganti dengan katalog bisnis nanti.

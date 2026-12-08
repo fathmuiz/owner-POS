@@ -13,6 +13,7 @@ export default function RootLayout() {
           <Stack>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="home" options={{ headerShown: false }} />
+            <Stack.Screen name="add-product" options={{ headerShown: false }} />
             <Stack.Screen name="transaction-history" options={{ headerShown: false }} />
             <Stack.Screen name="sales-report" options={{ headerShown: false }} />
             <Stack.Screen name="cart" options={{ headerShown: false }} />

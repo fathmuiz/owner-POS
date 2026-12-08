@@ -10,17 +10,13 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { router, Stack, usePathname } from 'expo-router';
+import { router, Stack, useFocusEffect, usePathname, type Href } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import ScreenContainer from '@/components/screen-container';
 import SlideMenu from '@/components/slide-menu';
 import { useCart } from '@/contexts/cart-context';
-import {
-  drinkProducts,
-  foodProducts,
-  portalProducts,
-  type HomeCategory,
-  type PosProduct,
-} from '@/data/pos-products';
+import { getCatalogProducts } from '@/data/product-catalog';
+import type { HomeCategory, PosProduct } from '@/data/pos-products';
 
 const BRAND_RED = '#DA291C';
 const BRAND_YELLOW = '#DEA70E';
@@ -211,6 +207,7 @@ function ProductCard({
 
 export default function HomeScreen() {
   const pathname = usePathname();
+  const database = useSQLiteContext();
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [category, setCategory] = useState<HomeCategory>('Makanan');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -219,20 +216,42 @@ export default function HomeScreen() {
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const closeSlideMenu = useCallback(() => setMenuOpen(false), []);
-  const { itemCount, total, addProduct: addToCart } = useCart();
+  const {
+    cart,
+    catalogProducts,
+    itemCount,
+    total,
+    addProduct: addToCart,
+    registerProducts,
+  } = useCart();
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      getCatalogProducts(database)
+        .then((savedProducts) => {
+          if (isActive) registerProducts(savedProducts);
+        })
+        .catch((error: unknown) => {
+          console.warn('Produk tersimpan tidak dapat dimuat.', error);
+        });
+
+      return () => {
+        isActive = false;
+      };
+    }, [database, registerProducts]),
+  );
 
   const currentProducts = useMemo(() => {
     const products = activeTab === 'favorites'
-      ? portalProducts
-      : category === 'Makanan'
-        ? foodProducts
-        : drinkProducts;
+      ? catalogProducts.filter((product) => product.group === 'Paket Portal')
+      : catalogProducts.filter((product) => product.group === category);
     const query = searchText.trim().toLocaleLowerCase('id-ID');
 
     return query
       ? products.filter((product) => product.name.toLocaleLowerCase('id-ID').includes(query))
       : products;
-  }, [activeTab, category, searchText]);
+  }, [activeTab, catalogProducts, category, searchText]);
 
 
   const isGrid = viewMode === 'grid';
@@ -327,7 +346,7 @@ export default function HomeScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tambah produk"
-          onPress={() => Alert.alert('Tambah produk', 'Pengelolaan katalog belum terhubung ke backend.')}
+          onPress={() => router.navigate('/add-product' as Href)}
           style={({ pressed }) => [styles.toolbarButton, styles.toolbarAdd, pressed && styles.pressed]}
         >
           <View style={styles.toolbarAddLabelWrap}>
@@ -426,6 +445,7 @@ export default function HomeScreen() {
           numColumns={isGrid ? 2 : 1}
           renderItem={({ item }) => (
             <ProductCard
+              availableStock={Math.max(0, item.stock - (cart[item.id] ?? 0))}
               compact={isCompactGrid}
               grid={isGrid}
               onAdd={() => addProduct(item)}
