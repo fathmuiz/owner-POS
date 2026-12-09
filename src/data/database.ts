@@ -9,7 +9,8 @@ const PRODUCTS_TABLE_SCHEMA = `CREATE TABLE products (
   cost_price INTEGER NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
   sku TEXT CHECK (sku IS NULL OR length(trim(sku)) > 0),
   stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
-  image_uri TEXT
+  image_uri TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
 );`;
 
 async function migrateProductCategories(database: SQLiteDatabase) {
@@ -28,6 +29,15 @@ async function migrateProductCategories(database: SQLiteDatabase) {
       DROP TABLE products_legacy;
     `);
   });
+}
+
+async function ensureProductActiveFlag(database: SQLiteDatabase) {
+  const columns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(products)');
+  if (columns.some((column) => column.name === 'is_active')) return;
+
+  await database.execAsync(
+    'ALTER TABLE products ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))',
+  );
 }
 
 export async function initializeDatabase(database: SQLiteDatabase) {
@@ -65,7 +75,19 @@ export async function initializeDatabase(database: SQLiteDatabase) {
       cost_price INTEGER NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
       sku TEXT CHECK (sku IS NULL OR length(trim(sku)) > 0),
       stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
-      image_uri TEXT
+      image_uri TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
+    );
+
+    CREATE TABLE IF NOT EXISTS builtin_product_overrides (
+      product_id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL CHECK (length(trim(name)) > 0),
+      category TEXT NOT NULL CHECK (category IN ('Makanan', 'Minuman', 'Paket Portal')),
+      price INTEGER NOT NULL CHECK (price > 0),
+      cost_price INTEGER NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
+      sku TEXT CHECK (sku IS NULL OR length(trim(sku)) > 0),
+      image_uri TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1))
     );
 
     CREATE TABLE IF NOT EXISTS builtin_product_stock (
@@ -75,6 +97,7 @@ export async function initializeDatabase(database: SQLiteDatabase) {
   `);
 
   await migrateProductCategories(database);
+  await ensureProductActiveFlag(database);
 
   await database.execAsync(`
     CREATE UNIQUE INDEX IF NOT EXISTS products_sku_unique_idx
@@ -87,6 +110,12 @@ export async function initializeDatabase(database: SQLiteDatabase) {
       ON transactions (created_at);
     CREATE INDEX IF NOT EXISTS transaction_items_transaction_id_idx
       ON transaction_items (transaction_id);
+    CREATE INDEX IF NOT EXISTS transaction_items_product_id_idx
+      ON transaction_items (product_id);
+    CREATE INDEX IF NOT EXISTS products_active_idx
+      ON products (is_active);
+    CREATE INDEX IF NOT EXISTS builtin_product_overrides_active_idx
+      ON builtin_product_overrides (is_active);
   `);
 
   for (const product of allProducts) {
