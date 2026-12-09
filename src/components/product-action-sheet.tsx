@@ -139,7 +139,7 @@ export default function ProductActionSheet({
 
               <View style={styles.footerActions}>
                 <Pressable
-                  accessibilityLabel="Edit produk (fitur belum tersedia)"
+                  accessibilityLabel="Edit produk"
                   accessibilityRole="button"
                   onPress={onEditProduct}
                   style={({ pressed }) => [styles.editAction, pressed && styles.pressed]}

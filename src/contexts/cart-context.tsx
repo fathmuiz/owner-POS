@@ -8,6 +8,8 @@ type CartContextValue = {
   cartProducts: PosProduct[];
   catalogProducts: PosProduct[];
   registerProducts: (products: PosProduct[]) => void;
+  replaceCatalogProducts: (products: PosProduct[]) => void;
+  removeCatalogProduct: (productId: string) => void;
   itemCount: number;
   total: number;
   addProduct: (product: PosProduct) => boolean;
@@ -27,6 +29,18 @@ export function CartProvider({ children }: PropsWithChildren) {
       const productsById = new Map(currentProducts.map((product) => [product.id, product]));
       products.forEach((product) => productsById.set(product.id, product));
       return [...productsById.values()];
+    });
+  }, []);
+  const replaceCatalogProducts = useCallback((products: PosProduct[]) => {
+    setCatalogProducts(products);
+  }, []);
+  const removeCatalogProduct = useCallback((productId: string) => {
+    setCatalogProducts((currentProducts) => currentProducts.filter((product) => product.id !== productId));
+    setCart((currentCart) => {
+      if (!(productId in currentCart)) return currentCart;
+      const nextCart = { ...currentCart };
+      delete nextCart[productId];
+      return nextCart;
     });
   }, []);
 
@@ -76,6 +90,8 @@ export function CartProvider({ children }: PropsWithChildren) {
       cartProducts,
       catalogProducts,
       registerProducts,
+      replaceCatalogProducts,
+      removeCatalogProduct,
       itemCount,
       total,
       addProduct,
@@ -83,7 +99,7 @@ export function CartProvider({ children }: PropsWithChildren) {
       removeProduct,
       clearCart,
     }),
-    [cart, cartProducts, catalogProducts, registerProducts, itemCount, total, addProduct, changeQuantity, removeProduct, clearCart],
+    [cart, cartProducts, catalogProducts, registerProducts, replaceCatalogProducts, removeCatalogProduct, itemCount, total, addProduct, changeQuantity, removeProduct, clearCart],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

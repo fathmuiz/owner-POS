@@ -241,7 +241,7 @@ export default function HomeScreen() {
     total,
     addProduct: addToCart,
     changeQuantity,
-    registerProducts,
+    replaceCatalogProducts,
   } = useCart();
 
   useFocusEffect(
@@ -249,7 +249,7 @@ export default function HomeScreen() {
       let isActive = true;
       getCatalogProducts(database)
         .then((savedProducts) => {
-          if (isActive) registerProducts(savedProducts);
+          if (isActive) replaceCatalogProducts(savedProducts);
         })
         .catch((error: unknown) => {
           console.warn('Produk tersimpan tidak dapat dimuat.', error);
@@ -258,7 +258,7 @@ export default function HomeScreen() {
       return () => {
         isActive = false;
       };
-    }, [database, registerProducts]),
+    }, [database, replaceCatalogProducts]),
   );
 
   const currentProducts = useMemo(() => {
@@ -296,6 +296,14 @@ export default function HomeScreen() {
   const closeProductActionSheet = () => {
     setSelectedProduct(null);
     setActionQuantity(0);
+  };
+
+  const editSelectedProduct = () => {
+    if (!selectedProduct) return;
+
+    const productId = selectedProduct.id;
+    closeProductActionSheet();
+    router.push({ pathname: '/edit-product', params: { id: productId } } as Href);
   };
 
   const addSelectedProduct = () => {
@@ -555,7 +563,7 @@ export default function HomeScreen() {
         onAdd={addSelectedProduct}
         onClose={closeProductActionSheet}
         onDecrease={() => setActionQuantity((quantity) => Math.max(0, quantity - 1))}
-        onEditProduct={() => Alert.alert('Fitur disiapkan', 'Edit Produk akan tersedia pada tahap berikutnya.')}
+        onEditProduct={editSelectedProduct}
         onIncrease={() => setActionQuantity((quantity) => Math.min(availableActionQuantity, quantity + 1))}
         product={selectedProduct}
         quantity={actionQuantity}
