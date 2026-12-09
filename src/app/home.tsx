@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -13,6 +13,7 @@ import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect, usePathname, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import ScreenContainer from '@/components/screen-container';
+import ProductActionSheet from '@/components/product-action-sheet';
 import SlideMenu from '@/components/slide-menu';
 import { useCart } from '@/contexts/cart-context';
 import { getCatalogProducts } from '@/data/product-catalog';
@@ -137,29 +138,19 @@ function ProductPhoto({
   );
 }
 
-function AddButton({
-  onPress,
-  compact,
-  list,
-}: {
-  onPress: () => void;
-  compact: boolean;
-  list: boolean;
-}) {
+function AddIndicator({ compact, list }: { compact: boolean; list: boolean }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Tambah produk ke keranjang"
-      onPress={onPress}
-      style={({ pressed }) => [
+    <View
+      accessible={false}
+      pointerEvents="none"
+      style={[
         styles.addButton,
         compact && styles.compactAddButton,
         list && styles.listAddButton,
-        pressed && styles.pressed,
       ]}
     >
       <Text style={styles.addButtonLabel}>+</Text>
-    </Pressable>
+    </View>
   );
 }
 
@@ -169,19 +160,41 @@ function ProductCard({
   compact,
   grid,
   onAdd,
+  onLongPress,
 }: {
   product: PosProduct;
   availableStock: number;
   compact: boolean;
   grid: boolean;
   onAdd: () => void;
+  onLongPress: () => void;
 }) {
+  const longPressTriggered = useRef(false);
+
   return (
-    <View
-      style={[
+    <Pressable
+      accessibilityHint="Ketuk untuk menambahkan satu produk ke keranjang. Tekan dan tahan untuk mengatur jumlah."
+      accessibilityLabel={`${product.name}, ${product.group}, ${formatRupiah(product.price)}, stok tersedia ${availableStock}`}
+      accessibilityRole="button"
+      onLongPress={() => {
+        longPressTriggered.current = true;
+        onLongPress();
+      }}
+      onPress={() => {
+        if (longPressTriggered.current) {
+          longPressTriggered.current = false;
+          return;
+        }
+        onAdd();
+      }}
+      onPressIn={() => {
+        longPressTriggered.current = false;
+      }}
+      style={({ pressed }) => [
         styles.productCard,
         compact && styles.compactCard,
         grid ? styles.gridCard : styles.listCard,
+        pressed && styles.pressed,
       ]}
     >
       <ProductPhoto product={product} compact={compact} horizontal={!grid} />
@@ -200,15 +213,18 @@ function ProductCard({
           <Text style={[styles.priceText, compact && styles.compactPriceText, !grid && styles.listPriceText]}>
             {formatRupiah(product.price)}
           </Text>
-          <AddButton compact={compact} list={!grid} onPress={onAdd} />
+          <AddIndicator compact={compact} list={!grid} />
         </View>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
 export default function HomeScreen() {
   const pathname = usePathname();
+  const [selectedProduct, setSelectedProduct] = useState<PosProduct | null>(null);
+  const [actionQuantity, setActionQuantity] = useState(0);
+  const addActionLock = useRef(false);
   const database = useSQLiteContext();
   const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [category, setCategory] = useState<HomeCategory>('Makanan');
@@ -224,6 +240,7 @@ export default function HomeScreen() {
     itemCount,
     total,
     addProduct: addToCart,
+    changeQuantity,
     registerProducts,
   } = useCart();
 
@@ -264,6 +281,39 @@ export default function HomeScreen() {
     if (!addToCart(product)) {
       Alert.alert('Stok tidak cukup', `${product.name} sudah mencapai stok yang tersedia.`);
     }
+  };
+
+  const availableActionQuantity = selectedProduct
+    ? Math.max(0, selectedProduct.stock - (cart[selectedProduct.id] ?? 0))
+    : 0;
+
+  const openProductActionSheet = (product: PosProduct) => {
+    addActionLock.current = false;
+    setActionQuantity(0);
+    setSelectedProduct(product);
+  };
+
+  const closeProductActionSheet = () => {
+    setSelectedProduct(null);
+    setActionQuantity(0);
+  };
+
+  const addSelectedProduct = () => {
+    if (!selectedProduct || actionQuantity <= 0 || addActionLock.current) return;
+
+    addActionLock.current = true;
+    const product = selectedProduct;
+    const quantity = actionQuantity;
+    const remainingStock = Math.max(0, product.stock - (cart[product.id] ?? 0));
+
+    if (quantity > remainingStock || !changeQuantity(product, quantity)) {
+      addActionLock.current = false;
+      Alert.alert('Stok tidak cukup', `${product.name} sudah mencapai stok yang tersedia.`);
+      return;
+    }
+
+    closeProductActionSheet();
+    Alert.alert('Produk ditambahkan', `${product.name} sebanyak ${quantity} berhasil ditambahkan ke keranjang.`);
   };
 
   const chooseCategory = (nextCategory: HomeCategory) => {
@@ -451,6 +501,7 @@ export default function HomeScreen() {
               compact={isCompactGrid}
               grid={isGrid}
               onAdd={() => addProduct(item)}
+              onLongPress={() => openProductActionSheet(item)}
               product={item}
             />
           )}
@@ -498,6 +549,17 @@ export default function HomeScreen() {
           <StarIcon active={isFavorite} />
         </Pressable>
       </View>
+
+      <ProductActionSheet
+        availableQuantity={availableActionQuantity}
+        onAdd={addSelectedProduct}
+        onClose={closeProductActionSheet}
+        onDecrease={() => setActionQuantity((quantity) => Math.max(0, quantity - 1))}
+        onEditProduct={() => Alert.alert('Fitur disiapkan', 'Edit Produk akan tersedia pada tahap berikutnya.')}
+        onIncrease={() => setActionQuantity((quantity) => Math.min(availableActionQuantity, quantity + 1))}
+        product={selectedProduct}
+        quantity={actionQuantity}
+      />
 
       <SlideMenu
         activeItem={pathname === '/sales-report'
