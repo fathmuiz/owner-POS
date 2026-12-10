@@ -18,6 +18,13 @@ expo-env.d.ts
 *.key
 *.mobileprovision
 
+#extension
+.vscode
+
+#agent ai skills
+.agents/skills
+.claude
+
 # Metro
 .metro-health-check*
 

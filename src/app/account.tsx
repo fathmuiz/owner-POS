@@ -11,22 +11,15 @@ import { Stack, router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import regular from 'expo-symbols/androidWeights/regular';
 import ScreenContainer from '@/components/screen-container';
+import HamburgerMenuButton from '@/components/hamburger-menu-button';
+import { useSlideMenu } from '@/contexts/slide-menu-context';
 
 const BRAND_RED = '#DA291C';
-const BRAND_YELLOW = '#DEA70E';
 const EMPTY_VALUE = 'Belum tersedia';
 
 export default function AccountScreen() {
   const logoutInProgress = useRef(false);
-
-  const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-
-    router.replace('/home');
-  };
+  const { visible: menuVisible, openMenu } = useSlideMenu();
 
   const handleLogout = () => {
     if (logoutInProgress.current) return;
@@ -63,20 +56,11 @@ export default function AccountScreen() {
     <ScreenContainer backgroundColor="#FFFFFF" style={styles.screen}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={styles.header}>
-        <Pressable
-          accessibilityLabel="Kembali"
-          accessibilityRole="button"
-          onPress={handleBack}
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-          testID="account-back-button"
-        >
-          <SymbolView
-            name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
-            size={22}
-            tintColor={BRAND_YELLOW}
-            weight={{ android: regular, ios: 'regular' }}
-          />
-        </Pressable>
+        <HamburgerMenuButton
+          expanded={menuVisible}
+          onPress={openMenu}
+          style={styles.backButton}
+        />
         <Text accessibilityRole="header" style={styles.headerTitle}>Akun</Text>
         <View style={styles.headerSpacer} />
       </View>

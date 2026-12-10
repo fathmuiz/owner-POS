@@ -7,10 +7,12 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router, Stack, useCanGoBack, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import ScreenContainer from '@/components/screen-container';
+import HamburgerMenuButton from '@/components/hamburger-menu-button';
+import { useSlideMenu } from '@/contexts/slide-menu-context';
 import DateTimeFilterSheet, {
   type DateTimeFilterSheetOption,
   type DateTimeFilterSheetField,
@@ -24,7 +26,6 @@ import {
   type TransactionHistoryFilter,
 } from '@/data/transactions';
 
-const BRAND_RED = '#DA291C';
 const BRAND_YELLOW = '#DEA70E';
 const PAGE_BACKGROUND = '#F5F6F8';
 
@@ -287,7 +288,7 @@ function EmptyState({
 
 export default function TransactionHistoryScreen() {
   const database = useSQLiteContext();
-  const canGoBack = useCanGoBack();
+  const { visible: menuVisible, openMenu } = useSlideMenu();
   const [transactions, setTransactions] = useState<TransactionHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -334,13 +335,6 @@ export default function TransactionHistoryScreen() {
   );
   const isWeb = process.env.EXPO_OS === 'web';
 
-  const goBack = () => {
-    if (canGoBack) {
-      router.back();
-      return;
-    }
-    router.replace('/home');
-  };
 
   const openFilter = () => {
     setDraftFilter({ ...appliedFilter });
@@ -443,15 +437,11 @@ export default function TransactionHistoryScreen() {
       <Stack.Screen options={{ headerShown: false, title: 'Riwayat Transaksi' }} />
 
       <View style={styles.header}>
-        <Pressable
-          accessibilityLabel="Kembali ke halaman sebelumnya"
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={goBack}
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.backArrow}>‹</Text>
-        </Pressable>
+        <HamburgerMenuButton
+          expanded={menuVisible}
+          onPress={openMenu}
+          style={styles.backButton}
+        />
         <Text accessibilityRole="header" style={styles.headerTitle}>Riwayat Transaksi</Text>
         <View style={styles.headerSpacer} />
       </View>
@@ -548,12 +538,7 @@ const styles = StyleSheet.create({
     height: 48,
     justifyContent: 'center',
   },
-  backArrow: {
-    color: BRAND_YELLOW,
-    fontSize: 38,
-    fontWeight: '300',
-    lineHeight: 42,
-  },
+
   headerTitle: {
     flex: 1,
     color: '#B51F1B',

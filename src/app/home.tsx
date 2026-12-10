@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -10,12 +10,13 @@ import {
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { router, Stack, useFocusEffect, usePathname, type Href } from 'expo-router';
+import { router, Stack, useFocusEffect, type Href } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import ScreenContainer from '@/components/screen-container';
 import ProductActionSheet from '@/components/product-action-sheet';
-import SlideMenu from '@/components/slide-menu';
+import HamburgerMenuButton from '@/components/hamburger-menu-button';
 import { useCart } from '@/contexts/cart-context';
+import { useSlideMenu } from '@/contexts/slide-menu-context';
 import { getCatalogProducts } from '@/data/product-catalog';
 import type { HomeCategory, PosProduct } from '@/data/pos-products';
 
@@ -221,7 +222,6 @@ function ProductCard({
 }
 
 export default function HomeScreen() {
-  const pathname = usePathname();
   const [selectedProduct, setSelectedProduct] = useState<PosProduct | null>(null);
   const [actionQuantity, setActionQuantity] = useState(0);
   const addActionLock = useRef(false);
@@ -232,8 +232,12 @@ export default function HomeScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [categoryOpen, setCategoryOpen] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const closeSlideMenu = useCallback(() => setMenuOpen(false), []);
+  const {
+    visible: menuOpen,
+    openMenu,
+    setCashierActive,
+    registerCashierSelection,
+  } = useSlideMenu();
   const {
     cart,
     catalogProducts,
@@ -243,6 +247,11 @@ export default function HomeScreen() {
     changeQuantity,
     replaceCatalogProducts,
   } = useCart();
+
+  useEffect(() => registerCashierSelection(() => {
+    setActiveTab('home');
+    setCategoryOpen(false);
+  }), [registerCashierSelection]);
 
   useFocusEffect(
     useCallback(() => {
@@ -327,58 +336,34 @@ export default function HomeScreen() {
   const chooseCategory = (nextCategory: HomeCategory) => {
     setCategory(nextCategory);
     setActiveTab('home');
+    setCashierActive(true);
     setCategoryOpen(false);
   };
 
   const showFavorites = () => {
     setActiveTab('favorites');
+    setCashierActive(false);
     setCategoryOpen(false);
-    setMenuOpen(false);
   };
 
   const showHome = () => {
     setActiveTab('home');
+    setCashierActive(true);
     setCategoryOpen(false);
-    setMenuOpen(false);
   };
-
-  const showTransactionHistory = useCallback(() => {
-    setCategoryOpen(false);
-    setMenuOpen(false);
-    router.push('/transaction-history');
-  }, []);
-
-  const showSalesReport = useCallback(() => {
-    setCategoryOpen(false);
-    setMenuOpen(false);
-    router.push('/sales-report');
-  }, []);
-
-  const showAccount = useCallback(() => {
-    setCategoryOpen(false);
-    setMenuOpen(false);
-    router.push('/account' as Href);
-  }, []);
 
   return (
     <ScreenContainer backgroundColor="#FFFFFF" style={styles.screen}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={styles.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Buka menu"
-          accessibilityState={{ expanded: menuOpen }}
+        <HamburgerMenuButton
+          expanded={menuOpen}
           onPress={() => {
             Keyboard.dismiss();
-            setMenuOpen((open) => !open);
+            openMenu();
             setCategoryOpen(false);
           }}
-          style={({ pressed }) => [styles.menuButton, pressed && styles.pressed]}
-        >
-          <View style={styles.hamburgerLine} />
-          <View style={[styles.hamburgerLine, styles.hamburgerMiddle]} />
-          <View style={styles.hamburgerLine} />
-        </Pressable>
+        />
         <Text accessibilityRole="header" numberOfLines={1} style={styles.brandName}>
           <Text style={styles.brandGold}>AyamGepuk</Text>
           <Text style={styles.brandRed}>Portal</Text>
@@ -397,10 +382,7 @@ export default function HomeScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Pilih kategori, ${category}`}
-            onPress={() => {
-              setCategoryOpen((open) => !open);
-              setMenuOpen(false);
-            }}
+            onPress={() => setCategoryOpen((open) => !open)}
             style={({ pressed }) => [styles.categoryButton, pressed && styles.pressed]}
           >
             <Text numberOfLines={1} style={styles.categoryLabel}>
@@ -427,7 +409,6 @@ export default function HomeScreen() {
           onPress={() => {
             setSearchVisible((visible) => !visible);
             setSearchText('');
-            setMenuOpen(false);
           }}
           style={({ pressed }) => [styles.toolbarButton, pressed && styles.pressed]}
         >
@@ -575,21 +556,6 @@ export default function HomeScreen() {
         quantity={actionQuantity}
       />
 
-      <SlideMenu
-        activeItem={pathname === '/sales-report'
-          ? 'reports'
-          : pathname === '/transaction-history'
-            ? 'history'
-            : activeTab === 'home'
-              ? 'cashier'
-              : null}
-        onClose={closeSlideMenu}
-        onSelectCashier={showHome}
-        onSelectHistory={showTransactionHistory}
-        onSelectReports={showSalesReport}
-        onSelectAccount={showAccount}
-        visible={menuOpen}
-      />
     </ScreenContainer>
   );
 }
@@ -607,19 +573,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: '#FFFFFF',
   },
-  menuButton: {
-    width: 28,
-    height: 40,
-    justifyContent: 'center',
-    gap: 4,
-  },
-  hamburgerLine: {
-    height: 2,
-    width: 24,
-    borderRadius: 2,
-    backgroundColor: BRAND_YELLOW,
-  },
-  hamburgerMiddle: { width: 18 },
   brandName: {
     flex: 1,
     textAlign: 'center',

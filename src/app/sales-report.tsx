@@ -1,16 +1,19 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { router, Stack, useCanGoBack, useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import SalesReportChart from '@/components/sales-report-chart';
+import HamburgerMenuButton from '@/components/hamburger-menu-button';
+import { useSlideMenu } from '@/contexts/slide-menu-context';
 import DateTimeFilterSheet, {
   type DateTimeFilterSheetField,
   type DateTimeFilterSheetOption,
@@ -266,7 +269,7 @@ function LoadErrorState({ onRetry }: { onRetry: () => void }) {
 
 export default function SalesReportScreen() {
   const database = useSQLiteContext();
-  const canGoBack = useCanGoBack();
+  const { visible: menuVisible, openMenu } = useSlideMenu();
   const [defaultFilter] = useState(createDefaultFilter);
   const [report, setReport] = useState<SalesReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -334,21 +337,16 @@ export default function SalesReportScreen() {
   const isWeb = process.env.EXPO_OS === 'web';
   const hasCustomFilter = !filtersAreEqual(appliedFilter, defaultFilter);
 
-  const goBack = () => {
-    if (canGoBack) {
-      router.back();
-      return;
-    }
-    router.replace('/home');
-  };
+  useEffect(() => {
+    if (activeView !== 'summary' || menuVisible) return undefined;
 
-  const handleHeaderBack = () => {
-    if (activeView === 'summary') {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       setActiveView('report');
-      return;
-    }
-    goBack();
-  };
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [activeView, menuVisible]);
 
   const selectSummaryPeriod = (period: Exclude<SalesSummaryPeriodSelection, null>) => {
     if (summaryPeriod === period) return;
@@ -492,15 +490,11 @@ export default function SalesReportScreen() {
       <Stack.Screen options={{ headerShown: false, title: activeView === 'summary' ? 'Ringkasan' : 'Laporan' }} />
 
       <View style={styles.header}>
-        <Pressable
-          accessibilityLabel={activeView === 'summary' ? 'Kembali ke Laporan' : 'Kembali ke halaman sebelumnya'}
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={handleHeaderBack}
-          style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.backArrow}>‹</Text>
-        </Pressable>
+        <HamburgerMenuButton
+          expanded={menuVisible}
+          onPress={openMenu}
+          style={styles.backButton}
+        />
         <Text accessibilityRole="header" style={styles.headerTitle}>
           {activeView === 'summary' ? 'Ringkasan' : 'Laporan'}
         </Text>
@@ -687,12 +681,7 @@ const styles = StyleSheet.create({
     height: 42,
     justifyContent: 'center',
   },
-  backArrow: {
-    color: BRAND_YELLOW,
-    fontSize: 34,
-    fontWeight: '300',
-    lineHeight: 38,
-  },
+
   headerTitle: {
     flex: 1,
     color: BRAND_RED,

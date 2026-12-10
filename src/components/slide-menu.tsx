@@ -148,15 +148,13 @@ export default function SlideMenu({
         >
           {MENU_ITEMS.map((item) => {
             const active = item.key === activeItem;
-            const enabled = item.key === 'cashier' || item.key === 'history' || item.key === 'reports' || item.key === 'account';
 
             return (
               <Pressable
                 key={item.key}
                 accessibilityLabel={item.label}
                 accessibilityRole="button"
-                accessibilityState={{ selected: active, disabled: !enabled }}
-                disabled={!enabled}
+                accessibilityState={{ selected: active }}
                 onPress={() => {
                   if (item.key === 'cashier') onSelectCashier();
                   if (item.key === 'history') onSelectHistory();
