@@ -354,6 +354,12 @@ export default function HomeScreen() {
     router.push('/sales-report');
   }, []);
 
+  const showAccount = useCallback(() => {
+    setCategoryOpen(false);
+    setMenuOpen(false);
+    router.push('/account' as Href);
+  }, []);
+
   return (
     <ScreenContainer backgroundColor="#FFFFFF" style={styles.screen}>
       <Stack.Screen options={{ headerShown: false }} />
@@ -581,6 +587,7 @@ export default function HomeScreen() {
         onSelectCashier={showHome}
         onSelectHistory={showTransactionHistory}
         onSelectReports={showSalesReport}
+        onSelectAccount={showAccount}
         visible={menuOpen}
       />
     </ScreenContainer>

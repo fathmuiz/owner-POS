@@ -17,6 +17,7 @@ export default function RootLayout() {
             <Stack.Screen name="edit-product" options={{ headerShown: false }} />
             <Stack.Screen name="transaction-history" options={{ headerShown: false }} />
             <Stack.Screen name="sales-report" options={{ headerShown: false }} />
+            <Stack.Screen name="account" options={{ headerShown: false }} />
             <Stack.Screen name="cart" options={{ headerShown: false }} />
             <Stack.Screen name="payment" options={{ headerShown: false }} />
             <Stack.Screen name="payment-success" options={{ headerShown: false }} />

@@ -46,11 +46,12 @@ const MENU_ITEMS = [
 
 type SlideMenuProps = {
   visible: boolean;
-  activeItem: 'cashier' | 'history' | 'reports' | null;
+  activeItem: 'cashier' | 'history' | 'reports' | 'account' | null;
   onClose: () => void;
   onSelectCashier: () => void;
   onSelectHistory: () => void;
   onSelectReports: () => void;
+  onSelectAccount: () => void;
 };
 
 export default function SlideMenu({
@@ -60,6 +61,7 @@ export default function SlideMenu({
   onSelectCashier,
   onSelectHistory,
   onSelectReports,
+  onSelectAccount,
 }: SlideMenuProps) {
   const { width: screenWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -146,7 +148,7 @@ export default function SlideMenu({
         >
           {MENU_ITEMS.map((item) => {
             const active = item.key === activeItem;
-            const enabled = item.key === 'cashier' || item.key === 'history' || item.key === 'reports';
+            const enabled = item.key === 'cashier' || item.key === 'history' || item.key === 'reports' || item.key === 'account';
 
             return (
               <Pressable
@@ -159,6 +161,7 @@ export default function SlideMenu({
                   if (item.key === 'cashier') onSelectCashier();
                   if (item.key === 'history') onSelectHistory();
                   if (item.key === 'reports') onSelectReports();
+                  if (item.key === 'account') onSelectAccount();
                 }}
                 style={({ pressed }) => [
                   styles.menuItem,
