@@ -5,13 +5,16 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { router, Stack, useCanGoBack, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import SalesReportChart from '@/components/sales-report-chart';
+import DateTimeFilterSheet, {
+  type DateTimeFilterSheetField,
+  type DateTimeFilterSheetOption,
+} from '@/components/date-time-filter-sheet';
 import SalesReportDateTimePicker from '@/components/sales-report-date-time-picker';
 import SalesSummaryView from '@/components/sales-summary-view';
 import ScreenContainer from '@/components/screen-container';
@@ -23,6 +26,11 @@ import {
   type SalesSummaryPeriodSelection,
 } from '@/data/sales-summary';
 import { exportSalesSummary } from '@/data/sales-summary-export';
+import {
+  getDateFilterRange,
+  type DateFilterPreset,
+  type DateFilterSelection,
+} from '@/data/date-filter-periods';
 import {
   getSalesReport,
   getSalesReportFilterError,
@@ -43,8 +51,17 @@ const EMPTY_FILTER: SalesReportFilter = {
   endTime: '',
 };
 
+const REPORT_PERIODS: DateTimeFilterSheetOption[] = [
+  { key: 'today', label: 'Hari Ini' },
+  { key: 'yesterday', label: 'Kemarin' },
+  { key: 'lastSevenDays', label: '7 Hari' },
+  { key: 'lastThirtyDays', label: '30 Hari Terakhir' },
+  { key: 'thisMonth', label: 'Bulan Ini' },
+  { key: 'all', label: 'Semua Periode' },
+];
+
 type FilterFieldKey = keyof SalesReportFilter;
-type QuickRange = 'today' | 'yesterday' | 'lastSevenDays' | 'lastThirtyDays' | 'thisMonth' | 'all';
+type QuickRange = DateFilterPreset;
 
 function dateKeyFromDate(date: Date) {
   const year = date.getFullYear();
@@ -85,47 +102,18 @@ function formatTimeKey(date: Date) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
-function formatFilterField(value: string, mode: 'date' | 'time') {
-  if (!value) return mode === 'date' ? 'Pilih tanggal' : 'Pilih waktu';
-  if (mode === 'date') return formatDateLabel(value);
-  return value;
-}
-
-function shiftDateKey(dateKey: string, dayOffset: number) {
-  const date = parseDateKey(dateKey);
-  if (!date) return dateKey;
-  date.setDate(date.getDate() + dayOffset);
-  return dateKeyFromDate(date);
-}
-
 function createDefaultFilter(): SalesReportFilter {
-  const endDate = dateKeyFromDate(new Date());
   return {
-    startDate: shiftDateKey(endDate, -6),
-    endDate,
-    startTime: '',
-    endTime: '',
+    ...EMPTY_FILTER,
+    ...getDateFilterRange('lastSevenDays'),
   };
 }
 
 function createQuickFilter(range: QuickRange): SalesReportFilter {
-  if (range === 'all') return { ...EMPTY_FILTER };
-
-  const today = dateKeyFromDate(new Date());
-  if (range === 'today') return { ...EMPTY_FILTER, startDate: today, endDate: today };
-  if (range === 'yesterday') {
-    const yesterday = shiftDateKey(today, -1);
-    return { ...EMPTY_FILTER, startDate: yesterday, endDate: yesterday };
-  }
-  if (range === 'lastThirtyDays') {
-    return { ...EMPTY_FILTER, startDate: shiftDateKey(today, -29), endDate: today };
-  }
-  if (range === 'thisMonth') {
-    const currentDate = parseDateKey(today) ?? new Date();
-    currentDate.setDate(1);
-    return { ...EMPTY_FILTER, startDate: dateKeyFromDate(currentDate), endDate: today };
-  }
-  return { ...EMPTY_FILTER, startDate: shiftDateKey(today, -6), endDate: today };
+  return {
+    ...EMPTY_FILTER,
+    ...getDateFilterRange(range),
+  };
 }
 
 function filtersAreEqual(left: SalesReportFilter, right: SalesReportFilter) {
@@ -151,72 +139,6 @@ function formatRupiah(amount: number) {
   return `Rp${Math.round(amount).toLocaleString('id-ID')}`;
 }
 
-function FilterField({
-  label,
-  mode,
-  value,
-  displayValue,
-  placeholder,
-  onPress,
-  onChangeText,
-}: {
-  label: string;
-  mode: 'date' | 'time';
-  value: string;
-  displayValue: string;
-  placeholder: string;
-  onPress: () => void;
-  onChangeText: (value: string) => void;
-}) {
-  const isWeb = process.env.EXPO_OS === 'web';
-  const iconName = mode === 'date'
-    ? { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' } as const
-    : { ios: 'clock', android: 'schedule', web: 'schedule' } as const;
-
-  return (
-    <View style={styles.filterField}>
-      <Text style={styles.filterFieldLabel}>{label}</Text>
-      <View style={styles.filterFieldControl}>
-        <SymbolView name={iconName} size={18} tintColor="#777777" />
-        {isWeb ? (
-          <TextInput
-            accessibilityLabel={label}
-            autoCapitalize="none"
-            keyboardType={mode === 'time' ? 'numbers-and-punctuation' : 'default'}
-            maxLength={mode === 'time' ? 5 : 10}
-            onChangeText={onChangeText}
-            placeholder={placeholder}
-            placeholderTextColor="#999999"
-            style={styles.filterFieldInput}
-            value={value}
-          />
-        ) : (
-          <Pressable
-            accessibilityLabel={`${label}, ${displayValue}`}
-            accessibilityRole="button"
-            onPress={onPress}
-            style={styles.filterFieldValueButton}
-          >
-            <Text numberOfLines={1} style={[styles.filterFieldValue, !value && styles.filterFieldPlaceholder]}>
-              {displayValue}
-            </Text>
-          </Pressable>
-        )}
-        {value ? (
-          <Pressable
-            accessibilityLabel={`Hapus ${label.toLocaleLowerCase('id-ID')}`}
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => onChangeText('')}
-            style={styles.clearFieldButton}
-          >
-            <Text style={styles.clearFieldLabel}>×</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
 
 function ReportMetric({ label, value }: { label: string; value: string }) {
   return (
@@ -359,7 +281,8 @@ export default function SalesReportScreen() {
   const [draftFilter, setDraftFilter] = useState<SalesReportFilter>(defaultFilter);
   const [appliedFilter, setAppliedFilter] = useState<SalesReportFilter>(defaultFilter);
   const [validationError, setValidationError] = useState<string | null>(null);
-  const [selectedQuickRange, setSelectedQuickRange] = useState<QuickRange | null>('lastSevenDays');
+  const [selectedQuickRange, setSelectedQuickRange] = useState<DateFilterSelection>('lastSevenDays');
+  const [appliedQuickRange, setAppliedQuickRange] = useState<DateFilterSelection>('lastSevenDays');
   const [pickerField, setPickerField] = useState<FilterFieldKey | null>(null);
   const [pickerValue, setPickerValue] = useState(new Date());
   const reportRequestId = useRef(0);
@@ -410,7 +333,6 @@ export default function SalesReportScreen() {
 
   const isWeb = process.env.EXPO_OS === 'web';
   const hasCustomFilter = !filtersAreEqual(appliedFilter, defaultFilter);
-  const canResetFilter = hasCustomFilter || !filtersAreEqual(draftFilter, defaultFilter);
 
   const goBack = () => {
     if (canGoBack) {
@@ -434,7 +356,9 @@ export default function SalesReportScreen() {
     setSummaryPeriod(period);
     setDraftFilter(nextFilter);
     setAppliedFilter(nextFilter);
-    setSelectedQuickRange(period === 'week' ? 'lastSevenDays' : period === 'month' ? 'thisMonth' : null);
+    const nextQuickRange = period === 'week' ? 'lastSevenDays' : period === 'month' ? 'thisMonth' : 'custom';
+    setSelectedQuickRange(nextQuickRange);
+    setAppliedQuickRange(nextQuickRange);
     setFilterExpanded(false);
     setValidationError(null);
     setExportError(null);
@@ -444,7 +368,8 @@ export default function SalesReportScreen() {
     const nextFilter = shiftSalesSummaryPeriodFilter(appliedFilter, summaryPeriod, direction);
     setDraftFilter(nextFilter);
     setAppliedFilter(nextFilter);
-    setSelectedQuickRange(null);
+    setSelectedQuickRange('custom');
+    setAppliedQuickRange('custom');
     setValidationError(null);
     setExportError(null);
   };
@@ -470,9 +395,24 @@ export default function SalesReportScreen() {
     }
   };
 
+  const openFilter = () => {
+    setDraftFilter({ ...appliedFilter });
+    setSelectedQuickRange(appliedQuickRange);
+    setValidationError(null);
+    setFilterExpanded(true);
+  };
+
+  const closeFilter = () => {
+    setDraftFilter({ ...appliedFilter });
+    setSelectedQuickRange(appliedQuickRange);
+    setValidationError(null);
+    setPickerField(null);
+    setFilterExpanded(false);
+  };
+
   const changeDraftField = (field: FilterFieldKey, value: string) => {
     setDraftFilter((current) => ({ ...current, [field]: value }));
-    setSelectedQuickRange(null);
+    setSelectedQuickRange('custom');
     setValidationError(null);
   };
 
@@ -500,13 +440,19 @@ export default function SalesReportScreen() {
     setPickerField(null);
   };
 
-  const selectQuickRange = (range: QuickRange) => {
-    setDraftFilter(createQuickFilter(range));
+  const selectQuickRange = (range: DateFilterSelection) => {
     setSelectedQuickRange(range);
     setValidationError(null);
+    if (range === 'custom') return;
+    setDraftFilter(createQuickFilter(range));
   };
 
   const applyFilter = () => {
+    if (selectedQuickRange === 'custom' && (!draftFilter.startDate || !draftFilter.endDate)) {
+      setValidationError('Pilih tanggal mulai dan tanggal akhir.');
+      return;
+    }
+
     const error = getSalesReportFilterError(draftFilter);
     if (error) {
       setValidationError(error);
@@ -515,6 +461,7 @@ export default function SalesReportScreen() {
 
     setValidationError(null);
     setAppliedFilter({ ...draftFilter });
+    setAppliedQuickRange(selectedQuickRange);
     setSummaryPeriod(selectedQuickRange === 'today' || selectedQuickRange === 'yesterday'
       ? 'day'
       : selectedQuickRange === 'lastSevenDays'
@@ -530,6 +477,7 @@ export default function SalesReportScreen() {
     setDraftFilter({ ...defaultFilter });
     setAppliedFilter({ ...defaultFilter });
     setSelectedQuickRange('lastSevenDays');
+    setAppliedQuickRange('lastSevenDays');
     setSummaryPeriod('week');
     setValidationError(null);
     setExportError(null);
@@ -538,14 +486,6 @@ export default function SalesReportScreen() {
   };
 
   const appliedSummary = getFilterSummary(appliedFilter);
-  const quickRanges: { key: QuickRange; label: string }[] = [
-    { key: 'today', label: 'Hari Ini' },
-    { key: 'yesterday', label: 'Kemarin' },
-    { key: 'lastSevenDays', label: '7 Hari Terakhir' },
-    { key: 'lastThirtyDays', label: '30 Hari Terakhir' },
-    { key: 'thisMonth', label: 'Bulan Ini' },
-    { key: 'all', label: 'Semua Periode' },
-  ];
 
   return (
     <ScreenContainer backgroundColor={PAGE_BACKGROUND} style={styles.screen}>
@@ -568,127 +508,25 @@ export default function SalesReportScreen() {
       </View>
 
       {activeView === 'report' ? (
-      <View style={styles.filterArea}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: filterExpanded }}
-          onPress={() => setFilterExpanded((expanded) => !expanded)}
-          style={({ pressed }) => [styles.filterToggle, pressed && styles.pressed]}
-        >
-          <SymbolView name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }} size={23} tintColor="#1F1F1F" />
-          <View style={styles.filterToggleCopy}>
-            <Text style={styles.filterToggleLabel}>Filter berdasarkan tanggal & waktu</Text>
-            {!filterExpanded ? (
+        <View style={styles.filterArea}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: filterExpanded }}
+            onPress={openFilter}
+            style={({ pressed }) => [styles.filterToggle, pressed && styles.pressed]}
+          >
+            <SymbolView name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }} size={23} tintColor="#1F1F1F" />
+            <View style={styles.filterToggleCopy}>
+              <Text style={styles.filterToggleLabel}>Filter berdasarkan tanggal & waktu</Text>
               <Text numberOfLines={1} style={styles.filterSummary}>{appliedSummary}</Text>
-            ) : null}
-          </View>
-          <SymbolView
-            name={filterExpanded
-              ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' }
-              : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-            size={17}
-            tintColor="#222222"
-          />
-        </Pressable>
-
-        {filterExpanded ? (
-          <View style={styles.filterPanel}>
-            <Text style={styles.filterSectionTitle}>Rentang Tanggal</Text>
-            <View style={styles.filterFieldRow}>
-              <FilterField
-                displayValue={formatFilterField(draftFilter.startDate, 'date')}
-                label="Tanggal Mulai"
-                mode="date"
-                onChangeText={(value) => changeDraftField('startDate', value)}
-                onPress={() => openPicker('startDate')}
-                placeholder="YYYY-MM-DD"
-                value={draftFilter.startDate}
-              />
-              <FilterField
-                displayValue={formatFilterField(draftFilter.endDate, 'date')}
-                label="Tanggal Akhir"
-                mode="date"
-                onChangeText={(value) => changeDraftField('endDate', value)}
-                onPress={() => openPicker('endDate')}
-                placeholder="YYYY-MM-DD"
-                value={draftFilter.endDate}
-              />
             </View>
-
-            <Text style={styles.filterSectionTitle}>Rentang Waktu (Opsional)</Text>
-            <View style={styles.filterFieldRow}>
-              <FilterField
-                displayValue={formatFilterField(draftFilter.startTime, 'time')}
-                label="Waktu Mulai"
-                mode="time"
-                onChangeText={(value) => changeDraftField('startTime', value)}
-                onPress={() => openPicker('startTime')}
-                placeholder="HH:mm"
-                value={draftFilter.startTime}
-              />
-              <FilterField
-                displayValue={formatFilterField(draftFilter.endTime, 'time')}
-                label="Waktu Akhir"
-                mode="time"
-                onChangeText={(value) => changeDraftField('endTime', value)}
-                onPress={() => openPicker('endTime')}
-                placeholder="HH:mm"
-                value={draftFilter.endTime}
-              />
-            </View>
-
-            <ScrollView
-              contentContainerStyle={styles.quickFilterRow}
-              horizontal
-              keyboardShouldPersistTaps="handled"
-              showsHorizontalScrollIndicator={false}
-            >
-              {quickRanges.map((range) => (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: selectedQuickRange === range.key }}
-                  key={range.key}
-                  onPress={() => selectQuickRange(range.key)}
-                  style={({ pressed }) => [
-                    styles.quickFilterChip,
-                    selectedQuickRange === range.key && styles.quickFilterChipSelected,
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <Text style={[styles.quickFilterLabel, selectedQuickRange === range.key && styles.quickFilterLabelSelected]}>
-                    {range.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            {validationError ? (
-              <Text accessibilityRole="alert" selectable style={styles.validationError}>{validationError}</Text>
-            ) : null}
-            <View style={styles.filterActions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={applyFilter}
-                style={({ pressed }) => [styles.applyButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.applyButtonLabel}>Terapkan Filter</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={!canResetFilter}
-                onPress={resetFilter}
-                style={({ pressed }) => [
-                  styles.resetButton,
-                  pressed && styles.pressed,
-                  !canResetFilter && styles.resetButtonDisabled,
-                ]}
-              >
-                <Text style={styles.resetButtonLabel}>Reset Filter</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
-      </View>
+            <SymbolView
+              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+              size={17}
+              tintColor="#222222"
+            />
+          </Pressable>
+        </View>
       ) : null}
 
       <View style={[styles.reportViewport, activeView !== 'report' && styles.hiddenViewport]}>
@@ -795,6 +633,20 @@ export default function SalesReportScreen() {
         />
       </View>
 
+      <DateTimeFilterSheet
+        onApply={applyFilter}
+        onChangeField={changeDraftField}
+        onClose={closeFilter}
+        onOpenPicker={(field: DateTimeFilterSheetField) => openPicker(field)}
+        onReset={resetFilter}
+        onSelectPeriod={selectQuickRange}
+        options={REPORT_PERIODS}
+        selectedPeriod={selectedQuickRange}
+        validationError={validationError}
+        values={draftFilter}
+        visible={activeView === 'report' && filterExpanded}
+      />
+
       {activeView === 'report' && !isWeb && pickerField ? (
         <SalesReportDateTimePicker
           mode={pickerField.endsWith('Date') ? 'date' : 'time'}
@@ -876,140 +728,6 @@ const styles = StyleSheet.create({
   filterSummary: {
     color: '#777777',
     fontSize: 11,
-  },
-  filterPanel: {
-    gap: 10,
-    paddingHorizontal: 24,
-    paddingTop: 4,
-    paddingBottom: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E2E2E2',
-  },
-  filterSectionTitle: {
-    color: '#303030',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  filterFieldRow: {
-    flexDirection: 'row',
-    gap: 9,
-  },
-  filterField: {
-    flex: 1,
-    minWidth: 0,
-    gap: 5,
-  },
-  filterFieldLabel: {
-    color: '#666666',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  filterFieldControl: {
-    minHeight: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderColor: '#D7D7D7',
-    borderRadius: 5,
-    backgroundColor: '#FFFFFF',
-  },
-  filterFieldValueButton: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: 'center',
-    minHeight: 38,
-  },
-  filterFieldValue: {
-    color: '#202020',
-    fontSize: 11,
-  },
-  filterFieldPlaceholder: {
-    color: '#999999',
-  },
-  filterFieldInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 38,
-    padding: 0,
-    color: '#202020',
-    fontSize: 11,
-  },
-  clearFieldButton: {
-    width: 20,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearFieldLabel: {
-    color: '#777777',
-    fontSize: 19,
-    lineHeight: 22,
-  },
-  quickFilterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingVertical: 2,
-  },
-  quickFilterChip: {
-    minHeight: 32,
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    borderRadius: 16,
-    backgroundColor: '#F0F1F2',
-  },
-  quickFilterChipSelected: {
-    backgroundColor: '#FCE9E7',
-  },
-  quickFilterLabel: {
-    color: '#4C4C4C',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  quickFilterLabelSelected: {
-    color: BRAND_RED,
-  },
-  validationError: {
-    color: BRAND_RED,
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  filterActions: {
-    flexDirection: 'row',
-    gap: 9,
-  },
-  applyButton: {
-    flex: 1,
-    minHeight: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 5,
-    backgroundColor: BRAND_RED,
-  },
-  applyButtonLabel: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  resetButton: {
-    flex: 1,
-    minHeight: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#D5D5D5',
-    borderRadius: 5,
-    backgroundColor: '#FFFFFF',
-  },
-  resetButtonDisabled: {
-    opacity: 0.5,
-  },
-  resetButtonLabel: {
-    color: '#333333',
-    fontSize: 13,
-    fontWeight: '600',
   },
   reportContent: {
     flexGrow: 1,

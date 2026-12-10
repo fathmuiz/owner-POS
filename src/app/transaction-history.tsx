@@ -2,18 +2,21 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   SectionList,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { router, Stack, useCanGoBack, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import ScreenContainer from '@/components/screen-container';
+import DateTimeFilterSheet, {
+  type DateTimeFilterSheetOption,
+  type DateTimeFilterSheetField,
+} from '@/components/date-time-filter-sheet';
 import TransactionHistoryDateTimePicker from '../components/transaction-history-date-time-picker';
+import { getDateFilterRange, type DateFilterPreset, type DateFilterSelection } from '@/data/date-filter-periods';
 import {
   getTransactionHistory,
   getTransactionHistoryFilterError,
@@ -32,7 +35,15 @@ const EMPTY_FILTER: TransactionHistoryFilter = {
   endTime: '',
 };
 
+const HISTORY_PERIODS: DateTimeFilterSheetOption[] = [
+  { key: 'today', label: 'Hari Ini' },
+  { key: 'yesterday', label: 'Kemarin' },
+  { key: 'lastSevenDays', label: '7 Hari' },
+  { key: 'all', label: 'Semua Transaksi' },
+];
+
 type FilterFieldKey = keyof TransactionHistoryFilter;
+type HistoryPeriod = Extract<DateFilterPreset, 'today' | 'yesterday' | 'lastSevenDays' | 'all'>;
 type HistorySection = {
   dateKey: string;
   dateLabel: string;
@@ -107,12 +118,6 @@ function formatTransactionTime(createdAt: string) {
     .replace(':', '.');
 }
 
-function shiftDateKey(dateKey: string, dayOffset: number) {
-  const date = parseDateKey(dateKey);
-  if (!date) return dateKey;
-  date.setDate(date.getDate() + dayOffset);
-  return dateKeyFromDate(date);
-}
 
 function getDateTimeFieldLabel(value: string, mode: 'date' | 'time') {
   if (!value) return mode === 'date' ? 'Pilih tanggal' : 'Pilih waktu';
@@ -192,72 +197,6 @@ function StatusBadge({ status }: { status: TransactionHistoryEntry['status'] }) 
   );
 }
 
-function FilterField({
-  label,
-  mode,
-  value,
-  displayValue,
-  placeholder,
-  onPress,
-  onChangeText,
-}: {
-  label: string;
-  mode: 'date' | 'time';
-  value: string;
-  displayValue: string;
-  placeholder: string;
-  onPress: () => void;
-  onChangeText: (value: string) => void;
-}) {
-  const isWeb = process.env.EXPO_OS === 'web';
-  const iconName = mode === 'date'
-    ? { ios: 'calendar', android: 'calendar_month', web: 'calendar_month' } as const
-    : { ios: 'clock', android: 'schedule', web: 'schedule' } as const;
-
-  return (
-    <View style={styles.filterField}>
-      <Text style={styles.filterFieldLabel}>{label}</Text>
-      <View style={styles.filterFieldControl}>
-        <SymbolView name={iconName} size={18} tintColor="#777777" />
-        {isWeb ? (
-          <TextInput
-            accessibilityLabel={label}
-            autoCapitalize="none"
-            keyboardType={mode === 'time' ? 'numbers-and-punctuation' : 'default'}
-            maxLength={mode === 'time' ? 5 : 10}
-            onChangeText={onChangeText}
-            placeholder={placeholder}
-            placeholderTextColor="#999999"
-            style={styles.filterFieldInput}
-            value={value}
-          />
-        ) : (
-          <Pressable
-            accessibilityLabel={`${label}, ${displayValue}`}
-            accessibilityRole="button"
-            onPress={onPress}
-            style={styles.filterFieldValueButton}
-          >
-            <Text numberOfLines={1} style={[styles.filterFieldValue, !value && styles.filterFieldPlaceholder]}>
-              {displayValue}
-            </Text>
-          </Pressable>
-        )}
-        {value ? (
-          <Pressable
-            accessibilityLabel={`Hapus ${label.toLocaleLowerCase('id-ID')}`}
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => onChangeText('')}
-            style={styles.clearFieldButton}
-          >
-            <Text style={styles.clearFieldLabel}>×</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
 
 function TransactionCard({ entry }: { entry: TransactionHistoryEntry }) {
   const openReceipt = () => {
@@ -355,6 +294,8 @@ export default function TransactionHistoryScreen() {
   const [filterExpanded, setFilterExpanded] = useState(false);
   const [draftFilter, setDraftFilter] = useState<TransactionHistoryFilter>({ ...EMPTY_FILTER });
   const [appliedFilter, setAppliedFilter] = useState<TransactionHistoryFilter>({ ...EMPTY_FILTER });
+  const [selectedPeriod, setSelectedPeriod] = useState<DateFilterSelection>('all');
+  const [appliedPeriod, setAppliedPeriod] = useState<DateFilterSelection>('all');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pickerField, setPickerField] = useState<FilterFieldKey | null>(null);
   const [pickerValue, setPickerValue] = useState(new Date());
@@ -401,8 +342,24 @@ export default function TransactionHistoryScreen() {
     router.replace('/home');
   };
 
+  const openFilter = () => {
+    setDraftFilter({ ...appliedFilter });
+    setSelectedPeriod(appliedPeriod);
+    setValidationError(null);
+    setFilterExpanded(true);
+  };
+
+  const closeFilter = () => {
+    setDraftFilter({ ...appliedFilter });
+    setSelectedPeriod(appliedPeriod);
+    setValidationError(null);
+    setPickerField(null);
+    setFilterExpanded(false);
+  };
+
   const changeDraftField = (field: FilterFieldKey, value: string) => {
     setDraftFilter((current) => ({ ...current, [field]: value }));
+    setSelectedPeriod('custom');
     setValidationError(null);
   };
 
@@ -430,46 +387,46 @@ export default function TransactionHistoryScreen() {
     setPickerField(null);
   };
 
-  const applyFilter = (nextFilter = draftFilter) => {
-    const error = getTransactionHistoryFilterError(nextFilter);
+  const applyFilter = () => {
+    if (selectedPeriod === 'custom' && (!draftFilter.startDate || !draftFilter.endDate)) {
+      setValidationError('Pilih tanggal mulai dan tanggal akhir.');
+      return;
+    }
+
+    const error = getTransactionHistoryFilterError(draftFilter);
     if (error) {
       setValidationError(error);
       return;
     }
 
     setValidationError(null);
-    setAppliedFilter({ ...nextFilter });
+    setAppliedFilter({ ...draftFilter });
+    setAppliedPeriod(selectedPeriod);
     setFilterExpanded(false);
   };
 
   const resetFilter = () => {
     setDraftFilter({ ...EMPTY_FILTER });
     setAppliedFilter({ ...EMPTY_FILTER });
+    setSelectedPeriod('all');
+    setAppliedPeriod('all');
     setValidationError(null);
     setPickerField(null);
+    setFilterExpanded(false);
   };
 
-  const applyQuickDateRange = (preset: 'today' | 'yesterday' | 'lastSevenDays' | 'all') => {
-    if (preset === 'all') {
-      const nextFilter = { ...EMPTY_FILTER };
-      setDraftFilter(nextFilter);
-      applyFilter(nextFilter);
-      return;
-    }
+  const selectPeriod = (period: DateFilterSelection) => {
+    setSelectedPeriod(period);
+    setValidationError(null);
 
-    const today = dateKeyFromDate(new Date());
-    const endDate = preset === 'yesterday' ? shiftDateKey(today, -1) : today;
-    const startDate = preset === 'lastSevenDays'
-      ? shiftDateKey(today, -6)
-      : endDate;
-    const nextFilter = { ...draftFilter, startDate, endDate };
+    if (period === 'custom') return;
+
+    const nextFilter = {
+      ...EMPTY_FILTER,
+      ...getDateFilterRange(period as HistoryPeriod),
+    };
     setDraftFilter(nextFilter);
-    applyFilter(nextFilter);
   };
-
-  const hasDraftFilter = Boolean(
-    draftFilter.startDate || draftFilter.endDate || draftFilter.startTime || draftFilter.endTime,
-  );
   const appliedSummary = hasAppliedFilter ? getFilterSummary(appliedFilter) : '';
   const emptyState = (
     <EmptyState
@@ -503,7 +460,7 @@ export default function TransactionHistoryScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: filterExpanded }}
-          onPress={() => setFilterExpanded((expanded) => !expanded)}
+          onPress={openFilter}
           style={({ pressed }) => [styles.filterToggle, pressed && styles.pressed]}
         >
           <SymbolView
@@ -513,110 +470,16 @@ export default function TransactionHistoryScreen() {
           />
           <View style={styles.filterToggleCopy}>
             <Text style={styles.filterToggleLabel}>Filter berdasarkan tanggal & waktu</Text>
-            {!filterExpanded && appliedSummary ? (
+            {appliedSummary ? (
               <Text numberOfLines={1} style={styles.filterSummary}>{appliedSummary}</Text>
             ) : null}
           </View>
           <SymbolView
-            name={filterExpanded
-              ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' }
-              : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+            name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
             size={17}
             tintColor="#222222"
           />
         </Pressable>
-
-        {filterExpanded ? (
-          <View style={styles.filterPanel}>
-            <Text style={styles.filterSectionTitle}>Rentang Tanggal</Text>
-            <View style={styles.filterFieldRow}>
-              <FilterField
-                displayValue={getDateTimeFieldLabel(draftFilter.startDate, 'date')}
-                label="Tanggal Mulai"
-                mode="date"
-                onChangeText={(value) => changeDraftField('startDate', value)}
-                onPress={() => openPicker('startDate')}
-                placeholder="YYYY-MM-DD"
-                value={draftFilter.startDate}
-              />
-              <FilterField
-                displayValue={getDateTimeFieldLabel(draftFilter.endDate, 'date')}
-                label="Tanggal Akhir"
-                mode="date"
-                onChangeText={(value) => changeDraftField('endDate', value)}
-                onPress={() => openPicker('endDate')}
-                placeholder="YYYY-MM-DD"
-                value={draftFilter.endDate}
-              />
-            </View>
-
-            <Text style={styles.filterSectionTitle}>Rentang Waktu</Text>
-            <View style={styles.filterFieldRow}>
-              <FilterField
-                displayValue={getDateTimeFieldLabel(draftFilter.startTime, 'time')}
-                label="Waktu Mulai"
-                mode="time"
-                onChangeText={(value) => changeDraftField('startTime', value)}
-                onPress={() => openPicker('startTime')}
-                placeholder="HH:mm"
-                value={draftFilter.startTime}
-              />
-              <FilterField
-                displayValue={getDateTimeFieldLabel(draftFilter.endTime, 'time')}
-                label="Waktu Akhir"
-                mode="time"
-                onChangeText={(value) => changeDraftField('endTime', value)}
-                onPress={() => openPicker('endTime')}
-                placeholder="HH:mm"
-                value={draftFilter.endTime}
-              />
-            </View>
-
-            <ScrollView
-              contentContainerStyle={styles.quickFilterRow}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-            >
-              <Pressable onPress={() => applyQuickDateRange('today')} style={styles.quickFilterChip}>
-                <Text style={styles.quickFilterLabel}>Hari Ini</Text>
-              </Pressable>
-              <Pressable onPress={() => applyQuickDateRange('yesterday')} style={styles.quickFilterChip}>
-                <Text style={styles.quickFilterLabel}>Kemarin</Text>
-              </Pressable>
-              <Pressable onPress={() => applyQuickDateRange('lastSevenDays')} style={styles.quickFilterChip}>
-                <Text style={styles.quickFilterLabel}>7 Hari Terakhir</Text>
-              </Pressable>
-              <Pressable onPress={() => applyQuickDateRange('all')} style={styles.quickFilterChip}>
-                <Text style={styles.quickFilterLabel}>Semua Transaksi</Text>
-              </Pressable>
-            </ScrollView>
-
-            {validationError ? (
-              <Text accessibilityRole="alert" selectable style={styles.validationError}>{validationError}</Text>
-            ) : null}
-            <View style={styles.filterActions}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => applyFilter()}
-                style={({ pressed }) => [styles.applyButton, pressed && styles.pressed]}
-              >
-                <Text style={styles.applyButtonLabel}>Terapkan Filter</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                disabled={!hasDraftFilter && !hasAppliedFilter}
-                onPress={resetFilter}
-                style={({ pressed }) => [
-                  styles.resetButton,
-                  pressed && styles.pressed,
-                  !hasDraftFilter && !hasAppliedFilter && styles.resetButtonDisabled,
-                ]}
-              >
-                <Text style={styles.resetButtonLabel}>Reset Filter</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : null}
       </View>
 
       <SectionList<TransactionHistoryEntry, HistorySection>
@@ -638,6 +501,20 @@ export default function TransactionHistoryScreen() {
         sections={sections}
         showsVerticalScrollIndicator={false}
         stickySectionHeadersEnabled={false}
+      />
+
+      <DateTimeFilterSheet
+        onApply={applyFilter}
+        onChangeField={changeDraftField}
+        onClose={closeFilter}
+        onOpenPicker={(field: DateTimeFilterSheetField) => openPicker(field)}
+        onReset={resetFilter}
+        onSelectPeriod={selectPeriod}
+        options={HISTORY_PERIODS}
+        selectedPeriod={selectedPeriod}
+        validationError={validationError}
+        values={draftFilter}
+        visible={filterExpanded}
       />
 
       {!isWeb && pickerField ? (
@@ -712,134 +589,6 @@ const styles = StyleSheet.create({
   filterSummary: {
     color: '#747474',
     fontSize: 10,
-  },
-  filterPanel: {
-    gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 5,
-    paddingBottom: 16,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E6E6E6',
-  },
-  filterSectionTitle: {
-    color: '#383838',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  filterFieldRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  filterField: {
-    flex: 1,
-    minWidth: 0,
-    gap: 5,
-  },
-  filterFieldLabel: {
-    color: '#666666',
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  filterFieldControl: {
-    minHeight: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 9,
-    borderWidth: 1,
-    borderColor: '#E2E2E2',
-    borderRadius: 9,
-    backgroundColor: '#FFFFFF',
-  },
-  filterFieldValueButton: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: 'center',
-    minHeight: 40,
-  },
-  filterFieldValue: {
-    color: '#222222',
-    fontSize: 12,
-  },
-  filterFieldPlaceholder: {
-    color: '#999999',
-  },
-  filterFieldInput: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 40,
-    padding: 0,
-    color: '#222222',
-    fontSize: 12,
-  },
-  clearFieldButton: {
-    width: 22,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  clearFieldLabel: {
-    color: '#777777',
-    fontSize: 20,
-    lineHeight: 22,
-  },
-  quickFilterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 2,
-  },
-  quickFilterChip: {
-    minHeight: 30,
-    justifyContent: 'center',
-    paddingHorizontal: 11,
-    borderRadius: 16,
-    backgroundColor: '#FFF5D8',
-  },
-  quickFilterLabel: {
-    color: '#765800',
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  validationError: {
-    color: '#B3261E',
-    fontSize: 12,
-    lineHeight: 17,
-  },
-  filterActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  applyButton: {
-    flex: 1,
-    minHeight: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 9,
-    backgroundColor: BRAND_YELLOW,
-  },
-  applyButtonLabel: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  resetButton: {
-    flex: 1,
-    minHeight: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: BRAND_YELLOW,
-    borderRadius: 9,
-    backgroundColor: '#FFFFFF',
-  },
-  resetButtonDisabled: {
-    opacity: 0.55,
-  },
-  resetButtonLabel: {
-    color: '#8C6700',
-    fontSize: 13,
-    fontWeight: '700',
   },
   listContent: {
     flexGrow: 1,
