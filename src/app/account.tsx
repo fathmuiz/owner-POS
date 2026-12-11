@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -7,19 +7,76 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Stack, router } from 'expo-router';
+import { Stack, router, useFocusEffect, type Href } from 'expo-router';
+import { Image } from 'expo-image';
+import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import regular from 'expo-symbols/androidWeights/regular';
 import ScreenContainer from '@/components/screen-container';
 import HamburgerMenuButton from '@/components/hamburger-menu-button';
 import { useSlideMenu } from '@/contexts/slide-menu-context';
+import { getAccountProfile, type AccountProfile } from '@/data/account-profile';
 
 const BRAND_RED = '#DA291C';
 const EMPTY_VALUE = 'Belum tersedia';
 
 export default function AccountScreen() {
+  const database = useSQLiteContext();
   const logoutInProgress = useRef(false);
   const { visible: menuVisible, openMenu } = useSlideMenu();
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileLoadError, setProfileLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      setProfileLoading(true);
+      setProfileLoadError(false);
+
+      getAccountProfile(database)
+        .then((loadedProfile) => {
+          if (isActive) setProfile(loadedProfile);
+        })
+        .catch(() => {
+          if (isActive) setProfileLoadError(true);
+        })
+        .finally(() => {
+          if (isActive) setProfileLoading(false);
+        });
+
+      return () => {
+        isActive = false;
+      };
+    }, [database, loadAttempt]),
+  );
+
+  useEffect(() => {
+    setAvatarLoadFailed(false);
+  }, [profile?.photoUri]);
+
+  const accountValue = profileLoading
+    ? 'Memuat...'
+    : profileLoadError
+      ? 'Tidak dapat dimuat'
+      : profile?.username || EMPTY_VALUE;
+  const emailValue = profileLoading
+    ? 'Memuat...'
+    : profileLoadError
+      ? 'Tidak dapat dimuat'
+      : profile?.email || EMPTY_VALUE;
+  const storeNameValue = profileLoading
+    ? 'Memuat...'
+    : profileLoadError
+      ? 'Tidak dapat dimuat'
+      : profile?.storeName || EMPTY_VALUE;
+  const phoneValue = profileLoading
+    ? 'Memuat...'
+    : profileLoadError
+      ? 'Tidak dapat dimuat'
+      : profile?.phone || EMPTY_VALUE;
 
   const handleLogout = () => {
     if (logoutInProgress.current) return;
@@ -73,22 +130,31 @@ export default function AccountScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Informasi Akun</Text>
           <View style={styles.accountSummary}>
-            <View
-              accessibilityLabel="Avatar default"
-              style={styles.avatar}
-            >
-              <SymbolView
-                name={{ ios: 'person.fill', android: 'person', web: 'person' }}
-                size={38}
-                tintColor="#FFFFFF"
-                weight={{ android: regular, ios: 'regular' }}
-              />
+            <View style={styles.avatar}>
+              {profile?.photoUri && !avatarLoadFailed ? (
+                <Image
+                  accessibilityLabel="Foto profil"
+                  contentFit="cover"
+                  onError={() => setAvatarLoadFailed(true)}
+                  source={{ uri: profile.photoUri }}
+                  style={styles.avatarImage}
+                />
+              ) : (
+                <View accessibilityLabel="Avatar default" style={styles.avatarFallback}>
+                  <SymbolView
+                    name={{ ios: 'person.fill', android: 'person', web: 'person' }}
+                    size={38}
+                    tintColor="#FFFFFF"
+                    weight={{ android: regular, ios: 'regular' }}
+                  />
+                </View>
+              )}
             </View>
             <View style={styles.accountDetails}>
               <Text style={styles.fieldLabel}>Nama pengguna</Text>
-              <Text selectable style={styles.accountName}>{EMPTY_VALUE}</Text>
+              <Text selectable style={styles.accountName}>{accountValue}</Text>
               <Text style={[styles.fieldLabel, styles.emailLabel]}>Email</Text>
-              <Text selectable style={styles.accountEmail}>{EMPTY_VALUE}</Text>
+              <Text selectable style={styles.accountEmail}>{emailValue}</Text>
             </View>
           </View>
         </View>
@@ -100,17 +166,42 @@ export default function AccountScreen() {
           <View style={styles.storeDetails}>
             <View style={styles.storeField}>
               <Text style={styles.fieldLabel}>Nama toko</Text>
-              <Text selectable style={styles.fieldValue}>{EMPTY_VALUE}</Text>
+              <Text selectable style={styles.fieldValue}>{storeNameValue}</Text>
             </View>
             <View style={styles.storeField}>
               <Text style={styles.fieldLabel}>Nomor telepon</Text>
-              <Text selectable style={styles.fieldValue}>{EMPTY_VALUE}</Text>
+              <Text selectable style={styles.fieldValue}>{phoneValue}</Text>
             </View>
           </View>
         </View>
+        {profileLoadError ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setLoadAttempt((attempt) => attempt + 1)}
+            style={({ pressed }) => [styles.loadErrorButton, pressed && styles.pressed]}
+          >
+            <Text selectable style={styles.loadErrorLabel}>
+              Informasi akun gagal dimuat. Ketuk untuk mencoba lagi.
+            </Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
 
       <View style={styles.bottomAction}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: profileLoading }}
+          disabled={profileLoading}
+          onPress={() => router.push('/edit-account' as Href)}
+          style={({ pressed }) => [
+            styles.editButton,
+            pressed && !profileLoading && styles.pressed,
+            profileLoading && styles.disabled,
+          ]}
+          testID="account-edit-button"
+        >
+          <Text style={styles.editLabel}>Edit Akun</Text>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={handleLogout}
@@ -183,9 +274,21 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
     borderRadius: 40,
     backgroundColor: '#FF806D',
     boxShadow: '0 4px 14px rgba(0, 0, 0, 0.12)',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  avatarFallback: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FF806D',
   },
   accountDetails: {
     flex: 1,
@@ -229,10 +332,31 @@ const styles = StyleSheet.create({
     lineHeight: 21,
   },
   bottomAction: {
+    gap: 10,
     paddingHorizontal: 24,
     paddingTop: 8,
     paddingBottom: 12,
     backgroundColor: '#FFFFFF',
+  },
+  editButton: {
+    minHeight: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 5,
+    backgroundColor: '#DEA70E',
+  },
+  editLabel: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  loadErrorButton: {
+    paddingVertical: 6,
+  },
+  loadErrorLabel: {
+    color: BRAND_RED,
+    fontSize: 13,
+    lineHeight: 18,
   },
   logoutButton: {
     minHeight: 56,
@@ -249,5 +373,8 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.72,
+  },
+  disabled: {
+    opacity: 0.65,
   },
 });

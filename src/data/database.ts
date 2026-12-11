@@ -94,6 +94,15 @@ export async function initializeDatabase(database: SQLiteDatabase) {
       product_id TEXT PRIMARY KEY NOT NULL,
       stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0)
     );
+
+    CREATE TABLE IF NOT EXISTS account_profile (
+      id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+      username TEXT NOT NULL CHECK (length(trim(username)) > 0),
+      email TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(email)) > 0),
+      store_name TEXT NOT NULL CHECK (length(trim(store_name)) > 0),
+      phone TEXT NOT NULL CHECK (length(trim(phone)) > 0),
+      photo_uri TEXT
+    );
   `);
 
   await migrateProductCategories(database);

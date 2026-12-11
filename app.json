@@ -38,7 +38,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "GepukPOS memerlukan akses foto untuk menambahkan foto produk.",
+          "photosPermission": "GepukPOS memerlukan akses foto untuk foto produk dan foto profil.",
           "microphonePermission": false
         }
       ],
