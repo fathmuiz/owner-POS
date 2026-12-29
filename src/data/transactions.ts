@@ -320,29 +320,8 @@ export type SalesReport = {
   paymentMethods: SalesReportPaymentMethod[];
 };
 
-type SalesReportRow = {
-  id: string;
-  createdAt: string;
-  total: number;
-  paymentMethod: PaymentMethod;
-  productId: string | null;
-  productName: string | null;
-  quantity: number | null;
-  subtotal: number | null;
-};
-
 export function getSalesReportFilterError(filter: SalesReportFilter) {
   return getTransactionHistoryFilterError(filter);
-}
-
-function getLocalDateKey(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
 }
 
 export async function getSalesReport(
@@ -382,81 +361,89 @@ export async function getSalesReport(
     params.push(filter.endTime);
   }
 
-  const rows = await database.getAllAsync<SalesReportRow>(
-    `SELECT
-      t.id,
-      t.created_at AS createdAt,
-      t.total,
-      t.payment_method AS paymentMethod,
-      item.product_id AS productId,
-      item.product_name AS productName,
-      item.quantity,
-      item.subtotal
-    FROM transactions AS t
-    LEFT JOIN transaction_items AS item ON item.transaction_id = t.id
-    WHERE ${conditions.join(' AND ')}
-    ORDER BY t.created_at ASC, t.id ASC, item.id ASC`,
-    params,
-  );
+  const whereClause = `WHERE ${conditions.join(' AND ')}`;
 
-  const transactions = new Map<string, SalesReportRow>();
-  const dailySales = new Map<string, SalesReportDailyTotal>();
-  const products = new Map<string, SalesReportProduct>();
-  const paymentMethods = new Map<PaymentMethod, { total: number; transactionCount: number }>([
+  // Agregasi dilakukan SQLite, bukan memuat semua baris item ke JavaScript.
+  // Hasilnya sama, tetapi data yang menyeberang dari database jauh lebih
+  // sedikit: satu baris per hari, per metode pembayaran, dan per produk.
+  const [dailyRows, paymentRows, productRows] = await Promise.all([
+    database.getAllAsync<SalesReportDailyTotal & { dateKey: string | null }>(
+      `SELECT
+        date(t.created_at, 'localtime') AS dateKey,
+        SUM(t.total) AS total,
+        COUNT(*) AS transactionCount
+      FROM transactions AS t
+      ${whereClause}
+      GROUP BY dateKey
+      ORDER BY dateKey ASC`,
+      params,
+    ),
+    database.getAllAsync<{
+      paymentMethod: PaymentMethod;
+      total: number;
+      transactionCount: number;
+    }>(
+      `SELECT
+        t.payment_method AS paymentMethod,
+        SUM(t.total) AS total,
+        COUNT(*) AS transactionCount
+      FROM transactions AS t
+      ${whereClause}
+      GROUP BY t.payment_method`,
+      params,
+    ),
+    database.getAllAsync<SalesReportProduct>(
+      `SELECT
+        item.product_id AS productId,
+        item.product_name AS productName,
+        SUM(item.quantity) AS quantity,
+        SUM(item.subtotal) AS revenue,
+        MAX(t.created_at) AS latestSaleAt
+      FROM transactions AS t
+      JOIN transaction_items AS item ON item.transaction_id = t.id
+      ${whereClause}
+      GROUP BY item.product_id`,
+      params,
+    ),
+  ]);
+
+  const dailySales = dailyRows.filter(
+    (row): row is SalesReportDailyTotal => row.dateKey !== null,
+  );
+  const paymentSummary = new Map<PaymentMethod, { total: number; transactionCount: number }>([
     ['cash', { total: 0, transactionCount: 0 }],
     ['qris', { total: 0, transactionCount: 0 }],
   ]);
-  let totalSales = 0;
-  let soldQuantity = 0;
-
-  for (const row of rows) {
-    if (!transactions.has(row.id)) {
-      transactions.set(row.id, row);
-      totalSales += row.total;
-
-      const paymentSummary = paymentMethods.get(row.paymentMethod);
-      if (paymentSummary) {
-        paymentSummary.total += row.total;
-        paymentSummary.transactionCount += 1;
-      }
-
-      const dateKey = getLocalDateKey(row.createdAt);
-      if (dateKey) {
-        const day = dailySales.get(dateKey) ?? { dateKey, total: 0, transactionCount: 0 };
-        day.total += row.total;
-        day.transactionCount += 1;
-        dailySales.set(dateKey, day);
-      }
-    }
-
-    if (row.productId && row.productName && row.quantity !== null) {
-      const product = products.get(row.productId) ?? {
-        productId: row.productId,
-        productName: row.productName,
-        quantity: 0,
-        revenue: 0,
-      };
-      product.productName = row.productName;
-      product.quantity += row.quantity;
-      product.revenue += row.subtotal ?? 0;
-      soldQuantity += row.quantity;
-      products.set(row.productId, product);
-    }
+  for (const row of paymentRows) {
+    paymentSummary.set(row.paymentMethod, {
+      total: row.total,
+      transactionCount: row.transactionCount,
+    });
   }
 
-  const transactionCount = transactions.size;
+  const totalSales = paymentRows.reduce((sum, row) => sum + row.total, 0);
+  const transactionCount = paymentRows.reduce((sum, row) => sum + row.transactionCount, 0);
+  const soldQuantity = productRows.reduce((sum, row) => sum + row.quantity, 0);
+
   return {
     totalSales,
     transactionCount,
     soldQuantity,
     averageTransaction: transactionCount > 0 ? totalSales / transactionCount : 0,
-    dailySales: Array.from(dailySales.values()).sort((left, right) => left.dateKey.localeCompare(right.dateKey)),
-    topProducts: Array.from(products.values()).sort((left, right) => (
-      right.quantity - left.quantity
-      || right.revenue - left.revenue
-      || left.productName.localeCompare(right.productName, 'id-ID')
-    )),
-    paymentMethods: Array.from(paymentMethods.entries()).map(([paymentMethod, summary]) => ({
+    dailySales,
+    topProducts: productRows
+      .map(({ productId, productName, quantity, revenue }) => ({
+        productId,
+        productName,
+        quantity,
+        revenue,
+      }))
+      .sort((left, right) => (
+        right.quantity - left.quantity
+        || right.revenue - left.revenue
+        || left.productName.localeCompare(right.productName, 'id-ID')
+      )),
+    paymentMethods: Array.from(paymentSummary.entries()).map(([paymentMethod, summary]) => ({
       paymentMethod,
       total: summary.total,
       transactionCount: summary.transactionCount,
