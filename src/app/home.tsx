@@ -4,6 +4,7 @@ import {
   FlatList,
   Keyboard,
   Pressable,
+  type PressableStateCallbackType,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +17,16 @@ import ScreenContainer from '@/components/screen-container';
 import ProductActionSheet from '@/components/product-action-sheet';
 import HamburgerMenuButton from '@/components/hamburger-menu-button';
 import PressableScale from '@/components/pressable-scale';
+import Animated, {
+  FadeInDown,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 import { useCart } from '@/contexts/cart-context';
 import { useSlideMenu } from '@/contexts/slide-menu-context';
 import { getAccountProfile } from '@/data/account-profile';
@@ -223,6 +234,11 @@ export default function HomeScreen() {
   const [selectedProduct, setSelectedProduct] = useState<PosProduct | null>(null);
   const [actionQuantity, setActionQuantity] = useState(0);
   const addActionLock = useRef(false);
+  const reducedMotion = useReducedMotion();
+  const cartBarScale = useSharedValue(1);
+  const cartBarAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: cartBarScale.value }],
+  }));
   const database = useSQLiteContext();
   const [category, setCategory] = useState<HomeCategory>('Makanan');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
@@ -244,6 +260,18 @@ export default function HomeScreen() {
     changeQuantity,
     replaceCatalogProducts,
   } = useCart();
+
+  const previousItemCount = useRef(itemCount);
+  useEffect(() => {
+    const increased = itemCount > previousItemCount.current;
+    previousItemCount.current = itemCount;
+    if (!increased || reducedMotion) return;
+
+    cartBarScale.value = withSequence(
+      withTiming(1.03, { duration: 90 }),
+      withTiming(1, { duration: 130 }),
+    );
+  }, [cartBarScale, itemCount, reducedMotion]);
 
   useEffect(() => registerCashierSelection(() => {
     setCategory('Makanan');
@@ -452,7 +480,10 @@ export default function HomeScreen() {
       </View>
 
       {categoryOpen ? (
-        <View style={styles.dropdown}>
+        <Animated.View
+          entering={reducedMotion ? undefined : FadeInDown.duration(150)}
+          style={styles.dropdown}
+        >
           {CATEGORIES.map((item) => (
             <Pressable
               key={item}
@@ -465,12 +496,15 @@ export default function HomeScreen() {
               {item === category ? <Text style={styles.dropdownCheck}>✓</Text> : null}
             </Pressable>
           ))}
-        </View>
+        </Animated.View>
       ) : null}
 
 
       {searchVisible ? (
-        <View style={styles.searchField}>
+        <Animated.View
+          entering={reducedMotion ? undefined : FadeInDown.duration(150)}
+          style={styles.searchField}
+        >
           <SearchIcon />
           <TextInput
             accessibilityLabel="Cari nama produk"
@@ -488,7 +522,7 @@ export default function HomeScreen() {
               <Text style={styles.clearSearch}>×</Text>
             </Pressable>
           ) : null}
-        </View>
+        </Animated.View>
       ) : null}
 
       <View style={styles.mainContent}>
@@ -525,11 +559,15 @@ export default function HomeScreen() {
         />
       </View>
 
-      <Pressable
+      <AnimatedPressable
         accessibilityRole="button"
         accessibilityLabel={`Buka keranjang, ${itemCount} item, total ${formatRupiah(total)}`}
         onPress={() => router.push('/cart')}
-        style={({ pressed }) => [styles.cartSummary, pressed && styles.pressed]}
+        style={({ pressed }: PressableStateCallbackType) => [
+          styles.cartSummary,
+          pressed && styles.pressed,
+          cartBarAnimatedStyle,
+        ]}
       >
         <View style={styles.cartIcon}>
           <View style={styles.cartBasket} />
@@ -540,7 +578,7 @@ export default function HomeScreen() {
           {itemCount === 0 ? 'Keranjang' : `${itemCount} item`}
         </Text>
         <Text style={styles.cartSummaryTotal}>{formatRupiah(total)}</Text>
-      </Pressable>
+      </AnimatedPressable>
 
 
       <ProductActionSheet
