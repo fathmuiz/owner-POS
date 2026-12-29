@@ -288,60 +288,6 @@ export async function getTransactionHistory(
   );
 }
 
-export async function getTransactions(database: SQLiteDatabase) {
-  const transactions = await database.getAllAsync<StoredTransaction>(
-    `SELECT
-      id,
-      created_at AS createdAt,
-      total,
-      payment_method AS paymentMethod,
-      payment_status AS status,
-      cash_received AS cashReceived,
-      change_due AS changeDue
-    FROM transactions
-    ORDER BY created_at DESC`,
-  );
-
-  const hydratedTransactions: SaleTransaction[] = [];
-  for (const transaction of transactions) {
-    const fullTransaction = await getTransactionById(database, transaction.id);
-    if (fullTransaction) hydratedTransactions.push(fullTransaction);
-  }
-  return hydratedTransactions;
-}
-
-export async function getPaidTransactions(database: SQLiteDatabase) {
-  const transactions = await database.getAllAsync<StoredTransaction>(
-    `SELECT
-      id,
-      created_at AS createdAt,
-      total,
-      payment_method AS paymentMethod,
-      payment_status AS status,
-      cash_received AS cashReceived,
-      change_due AS changeDue
-    FROM transactions
-    WHERE payment_status = 'paid'
-    ORDER BY created_at DESC`,
-  );
-
-  const paidTransactions: SaleTransaction[] = [];
-  for (const transaction of transactions) {
-    const fullTransaction = await getTransactionById(database, transaction.id);
-    if (fullTransaction) paidTransactions.push(fullTransaction);
-  }
-  return paidTransactions;
-}
-
-export async function getPaidSalesTotal(database: SQLiteDatabase) {
-  const result = await database.getFirstAsync<{ total: number | null }>(
-    `SELECT COALESCE(SUM(total), 0) AS total
-    FROM transactions
-    WHERE payment_status = 'paid'`,
-  );
-  return result?.total ?? 0;
-}
-
 export type SalesReportFilter = TransactionHistoryFilter;
 
 export type SalesReportDailyTotal = {
