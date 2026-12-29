@@ -95,6 +95,20 @@ export async function initializeDatabase(database: SQLiteDatabase) {
       stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0)
     );
 
+    CREATE TABLE IF NOT EXISTS auth_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      password_hash TEXT NOT NULL,
+      password_salt TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS auth_session (
+      id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+      user_id INTEGER NOT NULL REFERENCES auth_users (id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS account_profile (
       id INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
       username TEXT NOT NULL CHECK (length(trim(username)) > 0),
