@@ -42,7 +42,9 @@ export default function SignUpScreen() {
     } catch (error) {
       const message = error instanceof AuthError
         ? error.message
-        : 'Terjadi kendala saat membuat akun. Coba lagi ya.';
+        : `Terjadi kendala saat membuat akun. Coba lagi ya. (${
+            error instanceof Error ? error.message : 'error tidak dikenal'
+          })`;
       // Alert bawaan tidak tampil di web, jadi pesan juga ditampilkan
       // langsung di form supaya pengguna tahu apa yang salah.
       setFormError(message);
