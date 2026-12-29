@@ -15,6 +15,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import ScreenContainer from '@/components/screen-container';
 import ProductActionSheet from '@/components/product-action-sheet';
 import HamburgerMenuButton from '@/components/hamburger-menu-button';
+import PressableScale from '@/components/pressable-scale';
 import { useCart } from '@/contexts/cart-context';
 import { useSlideMenu } from '@/contexts/slide-menu-context';
 import { getAccountProfile } from '@/data/account-profile';
@@ -126,7 +127,8 @@ function AddButton({
   onAdd: () => void;
 }) {
   return (
-    <Pressable
+    <PressableScale
+      pressedScale={0.82}
       accessibilityHint="Menambahkan satu produk ke keranjang"
       accessibilityLabel={`Tambah ${productName} ke keranjang`}
       accessibilityRole="button"
@@ -146,7 +148,7 @@ function AddButton({
       ]}
     >
       <Text style={styles.addButtonLabel}>+</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 

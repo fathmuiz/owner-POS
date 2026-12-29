@@ -3,6 +3,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Image } from 'expo-image';
 import { router, Stack, useCanGoBack } from 'expo-router';
 import ScreenContainer from '@/components/screen-container';
+import PressableScale from '@/components/pressable-scale';
 import { useCart } from '@/contexts/cart-context';
 import type { PosProduct } from '@/data/pos-products';
 
@@ -139,16 +140,16 @@ export default function CartScreen() {
                     </View>
                     <View style={styles.rowControls}>
                       <View style={styles.quantityControls}>
-                        <Pressable
+                        <PressableScale
                           accessibilityLabel={`Kurangi ${product.name}`}
                           accessibilityRole="button"
                           onPress={() => changeQuantity(product, -1)}
                           style={({ pressed }) => [styles.quantityButton, pressed && styles.pressed]}
                         >
                           <Text style={styles.quantityButtonLabel}>−</Text>
-                        </Pressable>
+                        </PressableScale>
                         <Text style={styles.quantityValue}>{quantity}</Text>
-                        <Pressable
+                        <PressableScale
                           accessibilityLabel={`Tambah ${product.name}`}
                           accessibilityRole="button"
                           onPress={() => {
@@ -159,7 +160,7 @@ export default function CartScreen() {
                           style={({ pressed }) => [styles.quantityButton, pressed && styles.pressed]}
                         >
                           <Text style={styles.quantityButtonLabel}>+</Text>
-                        </Pressable>
+                        </PressableScale>
                       </View>
                       <Pressable
                         accessibilityLabel={`Hapus ${product.name} dari keranjang`}
