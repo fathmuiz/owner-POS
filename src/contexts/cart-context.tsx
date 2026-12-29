@@ -54,7 +54,7 @@ export function CartProvider({ children }: PropsWithChildren) {
     0,
   );
 
-  const changeQuantity = (product: PosProduct, difference: number) => {
+  const changeQuantity = useCallback((product: PosProduct, difference: number) => {
     const nextQuantity = (cart[product.id] ?? 0) + difference;
     if (nextQuantity > product.stock) return false;
 
@@ -70,19 +70,22 @@ export function CartProvider({ children }: PropsWithChildren) {
     });
 
     return true;
-  };
+  }, [cart]);
 
-  const addProduct = (product: PosProduct) => changeQuantity(product, 1);
+  const addProduct = useCallback(
+    (product: PosProduct) => changeQuantity(product, 1),
+    [changeQuantity],
+  );
 
-  const removeProduct = (productId: string) => {
+  const removeProduct = useCallback((productId: string) => {
     setCart((current) => {
       const nextCart = { ...current };
       delete nextCart[productId];
       return nextCart;
     });
-  };
+  }, []);
 
-  const clearCart = () => setCart({});
+  const clearCart = useCallback(() => setCart({}), []);
 
   const value = useMemo(
     () => ({
