@@ -21,12 +21,14 @@ import TransactionHistoryDateTimePicker from '../components/transaction-history-
 import { getDateFilterRange, type DateFilterPreset, type DateFilterSelection } from '@/data/date-filter-periods';
 import {
   getTransactionHistory,
+  getTransactionHistoryDailyTotals,
   getTransactionHistoryFilterError,
   type TransactionHistoryEntry,
   type TransactionHistoryFilter,
 } from '@/data/transactions';
 
 const BRAND_YELLOW = '#DEA70E';
+const HISTORY_PAGE_SIZE = 50;
 const PAGE_BACKGROUND = '#F5F6F8';
 
 const EMPTY_FILTER: TransactionHistoryFilter = {
@@ -143,7 +145,10 @@ function getFilterSummary(filter: TransactionHistoryFilter) {
   return [...(dates.length ? [dates.join(' ')] : []), ...(times.length ? [times.join(' ')] : [])].join(' · ');
 }
 
-function groupTransactions(entries: TransactionHistoryEntry[]): HistorySection[] {
+function groupTransactions(
+  entries: TransactionHistoryEntry[],
+  dailyPaidTotals: Record<string, number>,
+): HistorySection[] {
   const sections = new Map<string, HistorySection>();
 
   for (const entry of entries) {
@@ -156,14 +161,13 @@ function groupTransactions(entries: TransactionHistoryEntry[]): HistorySection[]
       section = {
         dateKey,
         dateLabel: validDate ? formatDayLabel(date) : 'Tanggal tidak valid',
-        paidTotal: 0,
+        paidTotal: dailyPaidTotals[dateKey] ?? 0,
         data: [],
       };
       sections.set(dateKey, section);
     }
 
     section.data.push(entry);
-    if (entry.status === 'paid') section.paidTotal += entry.total;
   }
 
   return Array.from(sections.values());
@@ -290,7 +294,10 @@ export default function TransactionHistoryScreen() {
   const database = useSQLiteContext();
   const { visible: menuVisible, openMenu } = useSlideMenu();
   const [transactions, setTransactions] = useState<TransactionHistoryEntry[]>([]);
+  const [dailyPaidTotals, setDailyPaidTotals] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filterExpanded, setFilterExpanded] = useState(false);
   const [draftFilter, setDraftFilter] = useState<TransactionHistoryFilter>({ ...EMPTY_FILTER });
@@ -301,16 +308,30 @@ export default function TransactionHistoryScreen() {
   const [pickerField, setPickerField] = useState<FilterFieldKey | null>(null);
   const [pickerValue, setPickerValue] = useState(new Date());
   const historyRequestId = useRef(0);
+  const loadingMoreRef = useRef(false);
 
   const loadHistory = useCallback(async (filter: TransactionHistoryFilter) => {
     const requestId = ++historyRequestId.current;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     setLoading(true);
     setLoadError(null);
     setTransactions([]);
+    setDailyPaidTotals({});
+    setHasMore(false);
 
     try {
-      const result = await getTransactionHistory(database, filter);
-      if (historyRequestId.current === requestId) setTransactions(result);
+      const [result, dailyTotals] = await Promise.all([
+        getTransactionHistory(database, filter, { limit: HISTORY_PAGE_SIZE, offset: 0 }),
+        getTransactionHistoryDailyTotals(database, filter),
+      ]);
+      if (historyRequestId.current === requestId) {
+        setTransactions(result);
+        setDailyPaidTotals(Object.fromEntries(
+          dailyTotals.map((row) => [row.dateKey, row.paidTotal]),
+        ));
+        setHasMore(result.length === HISTORY_PAGE_SIZE);
+      }
     } catch {
       if (historyRequestId.current === requestId) {
         setLoadError('Periksa database, lalu coba muat ulang riwayat transaksi.');
@@ -319,6 +340,31 @@ export default function TransactionHistoryScreen() {
       if (historyRequestId.current === requestId) setLoading(false);
     }
   }, [database]);
+
+  const loadMoreHistory = useCallback(async () => {
+    if (loading || loadingMoreRef.current || !hasMore) return;
+
+    const requestId = historyRequestId.current;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+
+    try {
+      const result = await getTransactionHistory(database, appliedFilter, {
+        limit: HISTORY_PAGE_SIZE,
+        offset: transactions.length,
+      });
+      if (historyRequestId.current === requestId) {
+        setTransactions((current) => [...current, ...result]);
+        setHasMore(result.length === HISTORY_PAGE_SIZE);
+      }
+    } catch {
+      // Halaman yang sudah tampil tetap dipertahankan; pengguna bisa
+      // menggulir lagi untuk mencoba memuat halaman berikutnya.
+    } finally {
+      loadingMoreRef.current = false;
+      if (historyRequestId.current === requestId) setLoadingMore(false);
+    }
+  }, [appliedFilter, database, hasMore, loading, transactions.length]);
 
   useFocusEffect(
     useCallback(() => {
@@ -329,7 +375,10 @@ export default function TransactionHistoryScreen() {
     }, [appliedFilter, loadHistory]),
   );
 
-  const sections = useMemo(() => groupTransactions(transactions), [transactions]);
+  const sections = useMemo(
+    () => groupTransactions(transactions, dailyPaidTotals),
+    [dailyPaidTotals, transactions],
+  );
   const hasAppliedFilter = Boolean(
     appliedFilter.startDate || appliedFilter.endDate || appliedFilter.startTime || appliedFilter.endTime,
   );
@@ -478,6 +527,16 @@ export default function TransactionHistoryScreen() {
         keyboardShouldPersistTaps="handled"
         keyExtractor={(item) => item.id}
         ListEmptyComponent={emptyState}
+        ListFooterComponent={loadingMore ? (
+          <View style={styles.listFooter}>
+            <ActivityIndicator color={BRAND_YELLOW} />
+            <Text style={styles.listFooterText}>Memuat transaksi berikutnya...</Text>
+          </View>
+        ) : !hasMore && transactions.length > 0 ? (
+          <Text style={styles.listFooterText}>Semua transaksi sudah ditampilkan.</Text>
+        ) : undefined}
+        onEndReached={() => { void loadMoreHistory(); }}
+        onEndReachedThreshold={0.4}
         renderItem={({ item }) => <TransactionCard entry={item} />}
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader}>
@@ -581,6 +640,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 16,
     paddingBottom: 24,
+  },
+  listFooter: {
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+  },
+  listFooterText: {
+    color: '#777777',
+    fontSize: 13,
+    textAlign: 'center',
   },
   sectionHeader: {
     minHeight: 25,

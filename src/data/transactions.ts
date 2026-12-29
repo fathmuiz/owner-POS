@@ -230,16 +230,11 @@ export function getTransactionHistoryFilterError(filter: TransactionHistoryFilte
   return null;
 }
 
-export async function getTransactionHistory(
-  database: SQLiteDatabase,
+function buildTransactionFilterConditions(
   filter: TransactionHistoryFilter,
+  conditions: string[] = [],
+  params: string[] = [],
 ) {
-  const filterError = getTransactionHistoryFilterError(filter);
-  if (filterError) throw new Error(filterError);
-
-  const conditions: string[] = [];
-  const params: string[] = [];
-
   if (filter.startDate) {
     const start = getLocalDateStart(filter.startDate);
     if (start) {
@@ -267,6 +262,18 @@ export async function getTransactionHistory(
     params.push(filter.endTime);
   }
 
+  return { conditions, params };
+}
+
+export async function getTransactionHistory(
+  database: SQLiteDatabase,
+  filter: TransactionHistoryFilter,
+  page: { limit: number; offset: number },
+) {
+  const filterError = getTransactionHistoryFilterError(filter);
+  if (filterError) throw new Error(filterError);
+
+  const { conditions, params } = buildTransactionFilterConditions(filter);
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   return database.getAllAsync<TransactionHistoryEntry>(
     `SELECT
@@ -283,7 +290,39 @@ export async function getTransactionHistory(
     LEFT JOIN transaction_items AS item ON item.transaction_id = t.id
     ${whereClause}
     GROUP BY t.id
-    ORDER BY t.created_at DESC, t.id DESC`,
+    ORDER BY t.created_at DESC, t.id DESC
+    LIMIT ? OFFSET ?`,
+    [...params, page.limit, page.offset],
+  );
+}
+
+export type TransactionHistoryDailyTotal = {
+  dateKey: string;
+  paidTotal: number;
+};
+
+// Total lunas per hari dihitung terpisah dari halaman yang dimuat, supaya
+// angka di kepala seksi tetap benar walaupun baru sebagian transaksi hari
+// itu yang tampil karena pagination.
+export async function getTransactionHistoryDailyTotals(
+  database: SQLiteDatabase,
+  filter: TransactionHistoryFilter,
+) {
+  const filterError = getTransactionHistoryFilterError(filter);
+  if (filterError) throw new Error(filterError);
+
+  const { conditions, params } = buildTransactionFilterConditions(
+    filter,
+    ['t.payment_status = ?'],
+    ['paid'],
+  );
+  return database.getAllAsync<TransactionHistoryDailyTotal>(
+    `SELECT
+      date(t.created_at, 'localtime') AS dateKey,
+      SUM(t.total) AS paidTotal
+    FROM transactions AS t
+    WHERE ${conditions.join(' AND ')}
+    GROUP BY dateKey`,
     params,
   );
 }
