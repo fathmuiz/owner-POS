@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   FlatList,
@@ -150,7 +150,7 @@ function AddButton({
   );
 }
 
-function ProductCard({
+const ProductCard = memo(function ProductCard({
   product,
   availableStock,
   compact,
@@ -162,8 +162,8 @@ function ProductCard({
   availableStock: number;
   compact: boolean;
   grid: boolean;
-  onAdd: () => void;
-  onLongPress: () => void;
+  onAdd: (product: PosProduct) => void;
+  onLongPress: (product: PosProduct) => void;
 }) {
   const longPressTriggered = useRef(false);
 
@@ -173,7 +173,7 @@ function ProductCard({
       accessibilityLabel={`${product.name}, ${product.group}, ${formatRupiah(product.price)}, stok tersedia ${availableStock}`}
       onLongPress={() => {
         longPressTriggered.current = true;
-        onLongPress();
+        onLongPress(product);
       }}
       onPress={() => {
         // Ketukan pada card sengaja tidak menambahkan produk, supaya tidak
@@ -208,14 +208,14 @@ function ProductCard({
           <AddButton
             compact={compact}
             list={!grid}
-            onAdd={onAdd}
+            onAdd={() => onAdd(product)}
             productName={product.name}
           />
         </View>
       </View>
     </Pressable>
   );
-}
+});
 
 export default function HomeScreen() {
   const [selectedProduct, setSelectedProduct] = useState<PosProduct | null>(null);
@@ -311,21 +311,21 @@ export default function HomeScreen() {
   const isGrid = viewMode === 'grid';
   const isCompactGrid = category === 'Paket Portal' && isGrid;
 
-  const addProduct = (product: PosProduct) => {
+  const addProduct = useCallback((product: PosProduct) => {
     if (!addToCart(product)) {
       Alert.alert('Stok tidak cukup', `${product.name} sudah mencapai stok yang tersedia.`);
     }
-  };
+  }, [addToCart]);
 
   const availableActionQuantity = selectedProduct
     ? Math.max(0, selectedProduct.stock - (cart[selectedProduct.id] ?? 0))
     : 0;
 
-  const openProductActionSheet = (product: PosProduct) => {
+  const openProductActionSheet = useCallback((product: PosProduct) => {
     addActionLock.current = false;
     setActionQuantity(0);
     setSelectedProduct(product);
-  };
+  }, []);
 
   const closeProductActionSheet = () => {
     setSelectedProduct(null);
@@ -362,6 +362,17 @@ export default function HomeScreen() {
     setCategory(nextCategory);
     setCategoryOpen(false);
   };
+
+  const renderProduct = useCallback(({ item }: { item: PosProduct }) => (
+    <ProductCard
+      availableStock={Math.max(0, item.stock - (cart[item.id] ?? 0))}
+      compact={isCompactGrid}
+      grid={isGrid}
+      onAdd={addProduct}
+      onLongPress={openProductActionSheet}
+      product={item}
+    />
+  ), [addProduct, cart, isCompactGrid, isGrid, openProductActionSheet]);
 
   return (
     <ScreenContainer backgroundColor="#FFFFFF" style={styles.screen}>
@@ -480,7 +491,7 @@ export default function HomeScreen() {
 
       <View style={styles.mainContent}>
         <FlatList
-          key={`${viewMode}-${category}`}
+          key={viewMode}
           accessibilityLabel={`Daftar produk ${category}`}
           contentContainerStyle={[
             styles.productsContent,
@@ -503,17 +514,11 @@ export default function HomeScreen() {
               </Text>
             </View>
           )}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
           numColumns={isGrid ? 2 : 1}
-          renderItem={({ item }) => (
-            <ProductCard
-              availableStock={Math.max(0, item.stock - (cart[item.id] ?? 0))}
-              compact={isCompactGrid}
-              grid={isGrid}
-              onAdd={() => addProduct(item)}
-              onLongPress={() => openProductActionSheet(item)}
-              product={item}
-            />
-          )}
+          renderItem={renderProduct}
+          windowSize={7}
           showsVerticalScrollIndicator={false}
         />
       </View>
