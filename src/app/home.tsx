@@ -4,7 +4,6 @@ import {
   FlatList,
   Keyboard,
   Pressable,
-  type PressableStateCallbackType,
   StyleSheet,
   Text,
   TextInput,
@@ -26,7 +25,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 import { useCart } from '@/contexts/cart-context';
 import { useSlideMenu } from '@/contexts/slide-menu-context';
 import { getAccountProfile } from '@/data/account-profile';
@@ -559,26 +557,24 @@ export default function HomeScreen() {
         />
       </View>
 
-      <AnimatedPressable
-        accessibilityRole="button"
-        accessibilityLabel={`Buka keranjang, ${itemCount} item, total ${formatRupiah(total)}`}
-        onPress={() => router.push('/cart')}
-        style={({ pressed }: PressableStateCallbackType) => [
-          styles.cartSummary,
-          pressed && styles.pressed,
-          cartBarAnimatedStyle,
-        ]}
-      >
-        <View style={styles.cartIcon}>
-          <View style={styles.cartBasket} />
-          <View style={styles.cartWheelOne} />
-          <View style={styles.cartWheelTwo} />
-        </View>
-        <Text style={styles.cartSummaryItems}>
-          {itemCount === 0 ? 'Keranjang' : `${itemCount} item`}
-        </Text>
-        <Text style={styles.cartSummaryTotal}>{formatRupiah(total)}</Text>
-      </AnimatedPressable>
+      <Animated.View style={cartBarAnimatedStyle}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Buka keranjang, ${itemCount} item, total ${formatRupiah(total)}`}
+          onPress={() => router.push('/cart')}
+          style={({ pressed }) => [styles.cartSummary, pressed && styles.pressed]}
+        >
+          <View style={styles.cartIcon}>
+            <View style={styles.cartBasket} />
+            <View style={styles.cartWheelOne} />
+            <View style={styles.cartWheelTwo} />
+          </View>
+          <Text style={styles.cartSummaryItems}>
+            {itemCount === 0 ? 'Keranjang' : `${itemCount} item`}
+          </Text>
+          <Text style={styles.cartSummaryTotal}>{formatRupiah(total)}</Text>
+        </Pressable>
+      </Animated.View>
 
 
       <ProductActionSheet
