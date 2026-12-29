@@ -309,16 +309,23 @@ export default function TransactionHistoryScreen() {
   const [pickerValue, setPickerValue] = useState(new Date());
   const historyRequestId = useRef(0);
   const loadingMoreRef = useRef(false);
+  const loadedFilterKeyRef = useRef<string | null>(null);
 
   const loadHistory = useCallback(async (filter: TransactionHistoryFilter) => {
     const requestId = ++historyRequestId.current;
+    const filterKey = JSON.stringify(filter);
+    // Fokus ulang dengan filter yang sama menyegarkan data di latar tanpa
+    // mengosongkan daftar yang sedang dilihat pengguna.
+    const keepPrevious = loadedFilterKeyRef.current === filterKey;
     loadingMoreRef.current = false;
     setLoadingMore(false);
-    setLoading(true);
+    if (!keepPrevious) {
+      setLoading(true);
+      setTransactions([]);
+      setDailyPaidTotals({});
+      setHasMore(false);
+    }
     setLoadError(null);
-    setTransactions([]);
-    setDailyPaidTotals({});
-    setHasMore(false);
 
     try {
       const [result, dailyTotals] = await Promise.all([
@@ -326,6 +333,7 @@ export default function TransactionHistoryScreen() {
         getTransactionHistoryDailyTotals(database, filter),
       ]);
       if (historyRequestId.current === requestId) {
+        loadedFilterKeyRef.current = filterKey;
         setTransactions(result);
         setDailyPaidTotals(Object.fromEntries(
           dailyTotals.map((row) => [row.dateKey, row.paidTotal]),

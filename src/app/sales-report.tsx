@@ -289,16 +289,23 @@ export default function SalesReportScreen() {
   const [pickerField, setPickerField] = useState<FilterFieldKey | null>(null);
   const [pickerValue, setPickerValue] = useState(new Date());
   const reportRequestId = useRef(0);
+  const loadedReportKeyRef = useRef<string | null>(null);
 
   const loadSalesReport = useCallback(async (
     filter: SalesReportFilter,
     period: SalesSummaryPeriodSelection,
   ) => {
     const requestId = ++reportRequestId.current;
-    setLoading(true);
+    const reportKey = JSON.stringify({ filter, period });
+    // Fokus ulang dengan filter dan periode yang sama menyegarkan laporan
+    // di latar tanpa mengosongkan tampilan yang sedang dilihat pengguna.
+    const keepPrevious = loadedReportKeyRef.current === reportKey;
+    if (!keepPrevious) {
+      setLoading(true);
+      setReport(null);
+      setPreviousPeriodSales(null);
+    }
     setLoadError(null);
-    setReport(null);
-    setPreviousPeriodSales(null);
     setComparisonError(false);
 
     try {
@@ -312,6 +319,7 @@ export default function SalesReportScreen() {
       const [result, comparison] = await Promise.all([currentRequest, previousRequest]);
 
       if (reportRequestId.current === requestId) {
+        loadedReportKeyRef.current = reportKey;
         setReport(result);
         setPreviousPeriodSales(comparison.report?.totalSales ?? null);
         setComparisonError(comparison.failed);
