@@ -90,6 +90,8 @@ export default function AddProductScreen() {
             uri: image.uri,
             base64: image.base64,
             mimeType: image.mimeType,
+            width: image.width,
+            height: image.height,
           });
         }
       }

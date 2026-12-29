@@ -221,6 +221,8 @@ export default function EditAccountScreen() {
             uri: image.uri,
             base64: image.base64,
             mimeType: image.mimeType,
+            width: image.width,
+            height: image.height,
           });
           setRemovePhoto(false);
           setPhotoPreviewFailed(false);

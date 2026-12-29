@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import type { ProductImageSelection } from '@/data/product-image-selection';
+import { resizeImageSelection } from '@/data/image-resize';
 
 const IMAGE_EXTENSIONS = new Set(['.avif', '.gif', '.heic', '.jpeg', '.jpg', '.png', '.webp']);
 
@@ -11,9 +12,12 @@ export async function persistProductImage(
   const directory = new Directory(Paths.document, 'product-images');
   directory.create({ idempotent: true, intermediates: true });
 
-  const source = new File(image.uri);
+  const prepared = await resizeImageSelection(image, 800);
+  const source = new File(prepared.uri);
   const sourceExtension = source.extension.toLowerCase();
-  const extension = IMAGE_EXTENSIONS.has(sourceExtension) ? sourceExtension : '.jpg';
+  const extension = prepared.mimeType === 'image/jpeg'
+    ? '.jpg'
+    : IMAGE_EXTENSIONS.has(sourceExtension) ? sourceExtension : '.jpg';
   const uniqueName = `product-${Date.now()}-${Math.random().toString(36).slice(2, 10)}${extension}`;
   const destination = new File(directory, uniqueName);
 
