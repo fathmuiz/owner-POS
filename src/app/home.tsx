@@ -17,6 +17,7 @@ import ProductActionSheet from '@/components/product-action-sheet';
 import HamburgerMenuButton from '@/components/hamburger-menu-button';
 import { useCart } from '@/contexts/cart-context';
 import { useSlideMenu } from '@/contexts/slide-menu-context';
+import { getAccountProfile } from '@/data/account-profile';
 import { getCatalogProducts } from '@/data/product-catalog';
 import type { HomeCategory, PosProduct } from '@/data/pos-products';
 
@@ -139,19 +140,39 @@ function ProductPhoto({
   );
 }
 
-function AddIndicator({ compact, list }: { compact: boolean; list: boolean }) {
+function AddButton({
+  compact,
+  list,
+  productName,
+  onAdd,
+}: {
+  compact: boolean;
+  list: boolean;
+  productName: string;
+  onAdd: () => void;
+}) {
   return (
-    <View
-      accessible={false}
-      pointerEvents="none"
-      style={[
+    <Pressable
+      accessibilityHint="Menambahkan satu produk ke keranjang"
+      accessibilityLabel={`Tambah ${productName} ke keranjang`}
+      accessibilityRole="button"
+      hitSlop={10}
+      onLongPress={(event) => {
+        event.stopPropagation();
+      }}
+      onPress={(event) => {
+        event.stopPropagation();
+        onAdd();
+      }}
+      style={({ pressed }) => [
         styles.addButton,
         compact && styles.compactAddButton,
         list && styles.listAddButton,
+        pressed && styles.pressed,
       ]}
     >
       <Text style={styles.addButtonLabel}>+</Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -174,28 +195,24 @@ function ProductCard({
 
   return (
     <Pressable
-      accessibilityHint="Ketuk untuk menambahkan satu produk ke keranjang. Tekan dan tahan untuk mengatur jumlah."
+      accessibilityHint="Tekan dan tahan untuk mengatur jumlah. Gunakan tombol tambah untuk menambahkan produk ke keranjang."
       accessibilityLabel={`${product.name}, ${product.group}, ${formatRupiah(product.price)}, stok tersedia ${availableStock}`}
-      accessibilityRole="button"
       onLongPress={() => {
         longPressTriggered.current = true;
         onLongPress();
       }}
       onPress={() => {
-        if (longPressTriggered.current) {
-          longPressTriggered.current = false;
-          return;
-        }
-        onAdd();
+        // Ketukan pada card sengaja tidak menambahkan produk, supaya tidak
+        // kepencet. Penambahan hanya lewat tombol +.
+        longPressTriggered.current = false;
       }}
       onPressIn={() => {
         longPressTriggered.current = false;
       }}
-      style={({ pressed }) => [
+      style={[
         styles.productCard,
         compact && styles.compactCard,
         grid ? styles.gridCard : styles.listCard,
-        pressed && styles.pressed,
       ]}
     >
       <ProductPhoto product={product} compact={compact} horizontal={!grid} />
@@ -214,7 +231,12 @@ function ProductCard({
           <Text style={[styles.priceText, compact && styles.compactPriceText, !grid && styles.listPriceText]}>
             {formatRupiah(product.price)}
           </Text>
-          <AddIndicator compact={compact} list={!grid} />
+          <AddButton
+            compact={compact}
+            list={!grid}
+            onAdd={onAdd}
+            productName={product.name}
+          />
         </View>
       </View>
     </Pressable>
@@ -232,6 +254,7 @@ export default function HomeScreen() {
   const [searchVisible, setSearchVisible] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [categoryOpen, setCategoryOpen] = useState(false);
+  const [storeName, setStoreName] = useState<string | null>(null);
   const {
     visible: menuOpen,
     openMenu,
@@ -264,6 +287,14 @@ export default function HomeScreen() {
           console.warn('Produk tersimpan tidak dapat dimuat.', error);
         });
 
+      getAccountProfile(database)
+        .then((profile) => {
+          if (isActive) setStoreName(profile?.storeName || null);
+        })
+        .catch(() => {
+          // Judul memakai nama bawaan kalau profil gagal dimuat.
+        });
+
       return () => {
         isActive = false;
       };
@@ -281,6 +312,31 @@ export default function HomeScreen() {
       : products;
   }, [activeTab, catalogProducts, category, searchText]);
 
+
+  // Nama toko selalu ditampilkan dua warna seperti judul bawaan
+  // (AyamGepuk kuning, Portal merah): sekitar 60% bagian awal kuning,
+  // sisanya merah. Nama ber-spasi dipotong di batas kata terdekat,
+  // nama satu kata dipotong di tengah kata, jadi pendek atau panjang
+  // tetap ada kuning dan merahnya.
+  const storeNameTitle = (() => {
+    const name = (storeName ?? '').trim().replace(/\s+/g, ' ');
+    if (name.length <= 1) return { gold: name, red: '' };
+
+    const target = Math.round(name.length * 0.6);
+    const boundaries = [...name]
+      .map((char, index) => (char === ' ' ? index : -1))
+      .filter((index) => index > 0 && index < name.length - 1);
+
+    if (boundaries.length > 0) {
+      const splitAt = boundaries.reduce((closest, index) =>
+        Math.abs(index - target) < Math.abs(closest - target) ? index : closest,
+      );
+      return { gold: name.slice(0, splitAt + 1), red: name.slice(splitAt + 1) };
+    }
+
+    const splitAt = Math.min(name.length - 1, Math.max(1, Math.floor(name.length * 0.6)));
+    return { gold: name.slice(0, splitAt), red: name.slice(splitAt) };
+  })();
 
   const isGrid = viewMode === 'grid';
   const isFavorite = activeTab === 'favorites';
@@ -365,8 +421,19 @@ export default function HomeScreen() {
           }}
         />
         <Text accessibilityRole="header" numberOfLines={1} style={styles.brandName}>
-          <Text style={styles.brandGold}>AyamGepuk</Text>
-          <Text style={styles.brandRed}>Portal</Text>
+          {storeName ? (
+            <>
+              <Text style={styles.brandGold}>{storeNameTitle.gold}</Text>
+              {storeNameTitle.red ? (
+                <Text style={styles.brandRed}>{storeNameTitle.red}</Text>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Text style={styles.brandGold}>AyamGepuk</Text>
+              <Text style={styles.brandRed}>Portal</Text>
+            </>
+          )}
         </Text>
         <View style={styles.headerEndSpace} />
       </View>

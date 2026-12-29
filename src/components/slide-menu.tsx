@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -19,6 +19,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import type { AccountProfile } from '@/data/account-profile';
 
 const BRAND_YELLOW = '#DEA70E';
 const MENU_ITEMS = [
@@ -46,6 +47,7 @@ const MENU_ITEMS = [
 
 type SlideMenuProps = {
   visible: boolean;
+  profile: AccountProfile | null;
   activeItem: 'cashier' | 'history' | 'reports' | 'account' | null;
   onClose: () => void;
   onSelectCashier: () => void;
@@ -56,6 +58,7 @@ type SlideMenuProps = {
 
 export default function SlideMenu({
   visible,
+  profile,
   activeItem,
   onClose,
   onSelectCashier,
@@ -67,6 +70,11 @@ export default function SlideMenu({
   const insets = useSafeAreaInsets();
   const drawerWidth = Math.min(screenWidth * 0.7, 320);
   const reduceMotion = useReducedMotion();
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarLoadFailed(false);
+  }, [profile?.photoUri]);
   const progress = useSharedValue(visible ? 1 : 0);
 
   useEffect(() => {
@@ -126,18 +134,34 @@ export default function SlideMenu({
         style={[styles.drawer, { width: drawerWidth, top: insets.top }, drawerAnimatedStyle]}
         testID="slide-menu-drawer"
       >
-        <View style={styles.brandHeader}>
-          <Image
-            accessibilityLabel="Logo GepukPOS"
-            contentFit="contain"
-            source={require('../../assets/images/logo.png')}
-            style={styles.logo}
-          />
-          <Text style={styles.brandTitle}>Kasir Gepuk</Text>
+        <View style={styles.profileHeader}>
+          <View style={styles.avatar}>
+            {profile?.photoUri && !avatarLoadFailed ? (
+              <Image
+                accessibilityLabel="Foto profil"
+                contentFit="cover"
+                onError={() => setAvatarLoadFailed(true)}
+                source={{ uri: profile.photoUri }}
+                style={styles.avatarImage}
+              />
+            ) : (
+              <SymbolView
+                name={{ ios: 'person.fill', android: 'person', web: 'person' }}
+                size={30}
+                tintColor="#FFFFFF"
+                weight={{ android: regular, ios: 'regular' }}
+              />
+            )}
+          </View>
+          <Text numberOfLines={1} style={styles.storeName}>
+            {profile?.storeName || 'AyamGepukPortal'}
+          </Text>
         </View>
 
-        <View style={styles.brandSection}>
-          <Text style={styles.brandName}>AyamGepukPortal</Text>
+        <View style={styles.nameSection}>
+          <Text numberOfLines={1} style={styles.username}>
+            {profile?.username || 'Kasir Gepuk'}
+          </Text>
         </View>
 
         <ScrollView
@@ -183,21 +207,6 @@ export default function SlideMenu({
           })}
         </ScrollView>
 
-        <View style={styles.loginFooter}>
-          <View style={styles.loginIconBox}>
-            <SymbolView
-              name={{ ios: 'arrow.clockwise', android: 'sync', web: 'sync' }}
-              size={25}
-              tintColor="#FFFFFF"
-              weight={{ android: regular, ios: 'regular' }}
-            />
-          </View>
-          <View style={styles.loginCopy}>
-            <Text style={styles.loginTitle}>Terakhir Login:</Text>
-            <Text style={styles.loginDetails}>Senin, 02 Juli 2026</Text>
-            <Text style={styles.loginDetails}>(12.00 AM)</Text>
-          </View>
-        </View>
       </Animated.View>
     </View>
   );
@@ -219,37 +228,48 @@ const styles = StyleSheet.create({
     left: 0,
     backgroundColor: BRAND_YELLOW,
   },
-  brandHeader: {
+  profileHeader: {
     minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 11,
-    paddingHorizontal: 15,
-    paddingTop: 8,
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingTop: 10,
   },
-  logo: {
-    width: 30,
-    height: 36,
-    flexShrink: 0,
-  },
-  brandTitle: {
-    flexShrink: 1,
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontWeight: '700',
-  },
-  brandSection: {
-    marginHorizontal: 24,
-    marginTop: 8,
-    paddingBottom: 6,
+  nameSection: {
+    marginHorizontal: 18,
+    marginTop: 6,
+    paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255, 255, 255, 0.34)',
   },
-  brandName: {
+  avatar: {
+    width: 52,
+    height: 52,
+    flexShrink: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.65)',
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  avatarImage: {
+    width: '100%',
+    height: '100%',
+  },
+  storeName: {
+    flex: 1,
+    minWidth: 0,
     color: '#FFFFFF',
     fontSize: 19,
     fontWeight: '700',
-    textAlign: 'center',
+  },
+  username: {
+    color: 'rgba(255, 255, 255, 0.92)',
+    fontSize: 16,
+    fontWeight: '600',
   },
   menuScroll: {
     flex: 1,
@@ -293,37 +313,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '500',
-  },
-  loginFooter: {
-    minHeight: 90,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 30,
-    paddingVertical: 10,
-    backgroundColor: '#E7B327',
-  },
-  loginIconBox: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 3,
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-  },
-  loginCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  loginTitle: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 18,
-  },
-  loginDetails: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    lineHeight: 14,
   },
 });

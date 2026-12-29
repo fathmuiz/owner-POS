@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -9,7 +10,9 @@ import {
 } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, usePathname, type Href } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import SlideMenu from '@/components/slide-menu';
+import { getAccountProfile, type AccountProfile } from '@/data/account-profile';
 
 type MainRoute = '/home' | '/transaction-history' | '/sales-report' | '/account';
 type ActiveMenuItem = 'cashier' | 'history' | 'reports' | 'account' | null;
@@ -32,11 +35,29 @@ function getActiveMenuItem(pathname: string, cashierActive: boolean): ActiveMenu
 }
 
 export function SlideMenuProvider({ children }: PropsWithChildren) {
+  const database = useSQLiteContext();
   const pathname = usePathname();
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
   const [visible, setVisible] = useState(false);
   const [cashierActive, setCashierActive] = useState(true);
   const cashierSelectionHandler = useRef<(() => void) | null>(null);
   const activeItem = getActiveMenuItem(pathname, cashierActive);
+
+  // Profil dimuat ulang saat menu dibuka dan saat pindah layar, supaya nama
+  // toko, nama pengguna, dan foto di slide menu selalu mengikuti hasil edit.
+  useEffect(() => {
+    let isActive = true;
+    getAccountProfile(database)
+      .then((loadedProfile) => {
+        if (isActive) setProfile(loadedProfile);
+      })
+      .catch(() => {
+        // Slide menu tetap memakai tampilan cadangan kalau profil gagal dimuat.
+      });
+    return () => {
+      isActive = false;
+    };
+  }, [database, pathname, visible]);
 
   const openMenu = useCallback(() => setVisible(true), []);
   const closeMenu = useCallback(() => setVisible(false), []);
@@ -75,6 +96,7 @@ export function SlideMenuProvider({ children }: PropsWithChildren) {
         <View style={styles.content}>{children}</View>
         <SlideMenu
           activeItem={activeItem}
+          profile={profile}
           onClose={closeMenu}
           onSelectAccount={selectAccount}
           onSelectCashier={selectCashier}
