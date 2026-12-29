@@ -91,8 +91,45 @@ export async function getCatalogProducts(database: SQLiteDatabase): Promise<PosP
 }
 
 export async function getCatalogProductById(database: SQLiteDatabase, productId: string) {
-  const products = await getCatalogProducts(database);
-  return products.find((product) => product.id === productId) ?? null;
+  // Ambil satu produk langsung, bukan memuat seluruh katalog (termasuk
+  // foto base64 semua produk di web) hanya untuk mencari satu baris.
+  const builtInProduct = allProducts.find((product) => product.id === productId);
+  if (builtInProduct) {
+    const [override, stockRow] = await Promise.all([
+      database.getFirstAsync<BuiltinProductOverrideRow>(
+        `SELECT product_id, name, category, price, cost_price, sku, image_uri, is_active
+        FROM builtin_product_overrides
+        WHERE product_id = ?`,
+        productId,
+      ),
+      database.getFirstAsync<{ stock: number }>(
+        'SELECT stock FROM builtin_product_stock WHERE product_id = ?',
+        productId,
+      ),
+    ]);
+    if (override?.is_active === 0) return null;
+
+    return {
+      ...builtInProduct,
+      name: override?.name ?? builtInProduct.name,
+      group: override?.category ?? builtInProduct.group,
+      price: override?.price ?? builtInProduct.price,
+      costPrice: override?.cost_price ?? builtInProduct.costPrice ?? 0,
+      sku: override?.sku ?? builtInProduct.sku ?? null,
+      stock: stockRow?.stock ?? builtInProduct.stock,
+      image: override?.image_uri ? { uri: override.image_uri } : builtInProduct.image,
+    };
+  }
+
+  if (!/^\d+$/.test(productId)) return null;
+
+  const row = await database.getFirstAsync<ProductRow>(
+    `SELECT id, name, category, price, cost_price, sku, stock, image_uri
+    FROM products
+    WHERE id = ? AND is_active = 1`,
+    Number(productId),
+  );
+  return row ? toPosProduct(row) : null;
 }
 
 export async function createSavedProduct(
