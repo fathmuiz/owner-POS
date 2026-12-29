@@ -23,8 +23,7 @@ import type { HomeCategory, PosProduct } from '@/data/pos-products';
 
 const BRAND_RED = '#DA291C';
 const BRAND_YELLOW = '#DEA70E';
-const CATEGORIES: HomeCategory[] = ['Makanan', 'Minuman'];
-type ActiveTab = 'home' | 'favorites';
+const CATEGORIES: HomeCategory[] = ['Makanan', 'Minuman', 'Paket Portal'];
 type ViewMode = 'grid' | 'list';
 
 function formatRupiah(amount: number) {
@@ -70,31 +69,6 @@ function ListIcon() {
           <View style={styles.listLine} />
         </View>
       ))}
-    </View>
-  );
-}
-
-function StarIcon({ active }: { active: boolean }) {
-  const rayStyles = [
-    styles.starRayTop,
-    styles.starRayRight,
-    styles.starRayBottom,
-    styles.starRayLeft,
-    styles.starRayTopLeft,
-    styles.starRayTopRight,
-    styles.starRayBottomLeft,
-    styles.starRayBottomRight,
-  ];
-
-  return (
-    <View style={styles.starWrap}>
-      {rayStyles.map((rayStyle, index) => (
-        <View
-          key={index}
-          style={[styles.starRay, rayStyle, active && styles.activeStarRay]}
-        />
-      ))}
-      <Text style={[styles.star, active && styles.activeStar]}>★</Text>
     </View>
   );
 }
@@ -248,7 +222,6 @@ export default function HomeScreen() {
   const [actionQuantity, setActionQuantity] = useState(0);
   const addActionLock = useRef(false);
   const database = useSQLiteContext();
-  const [activeTab, setActiveTab] = useState<ActiveTab>('home');
   const [category, setCategory] = useState<HomeCategory>('Makanan');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [searchVisible, setSearchVisible] = useState(false);
@@ -258,7 +231,6 @@ export default function HomeScreen() {
   const {
     visible: menuOpen,
     openMenu,
-    setCashierActive,
     registerCashierSelection,
   } = useSlideMenu();
   const {
@@ -272,7 +244,7 @@ export default function HomeScreen() {
   } = useCart();
 
   useEffect(() => registerCashierSelection(() => {
-    setActiveTab('home');
+    setCategory('Makanan');
     setCategoryOpen(false);
   }), [registerCashierSelection]);
 
@@ -302,15 +274,13 @@ export default function HomeScreen() {
   );
 
   const currentProducts = useMemo(() => {
-    const products = activeTab === 'favorites'
-      ? catalogProducts.filter((product) => product.group === 'Paket Portal')
-      : catalogProducts.filter((product) => product.group === category);
+    const products = catalogProducts.filter((product) => product.group === category);
     const query = searchText.trim().toLocaleLowerCase('id-ID');
 
     return query
       ? products.filter((product) => product.name.toLocaleLowerCase('id-ID').includes(query))
       : products;
-  }, [activeTab, catalogProducts, category, searchText]);
+  }, [catalogProducts, category, searchText]);
 
 
   // Nama toko selalu ditampilkan dua warna seperti judul bawaan
@@ -339,8 +309,7 @@ export default function HomeScreen() {
   })();
 
   const isGrid = viewMode === 'grid';
-  const isFavorite = activeTab === 'favorites';
-  const isCompactGrid = isFavorite && isGrid;
+  const isCompactGrid = category === 'Paket Portal' && isGrid;
 
   const addProduct = (product: PosProduct) => {
     if (!addToCart(product)) {
@@ -391,20 +360,6 @@ export default function HomeScreen() {
 
   const chooseCategory = (nextCategory: HomeCategory) => {
     setCategory(nextCategory);
-    setActiveTab('home');
-    setCashierActive(true);
-    setCategoryOpen(false);
-  };
-
-  const showFavorites = () => {
-    setActiveTab('favorites');
-    setCashierActive(false);
-    setCategoryOpen(false);
-  };
-
-  const showHome = () => {
-    setActiveTab('home');
-    setCashierActive(true);
     setCategoryOpen(false);
   };
 
@@ -439,25 +394,17 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.toolbar}>
-        {isFavorite ? (
-          <View style={styles.categoryButton}>
-            <Text numberOfLines={1} style={styles.categoryLabel}>
-              Paket Portal
-            </Text>
-          </View>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Pilih kategori, ${category}`}
-            onPress={() => setCategoryOpen((open) => !open)}
-            style={({ pressed }) => [styles.categoryButton, pressed && styles.pressed]}
-          >
-            <Text numberOfLines={1} style={styles.categoryLabel}>
-              {category}
-            </Text>
-            <ChevronDownIcon />
-          </Pressable>
-        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Pilih kategori, ${category}`}
+          onPress={() => setCategoryOpen((open) => !open)}
+          style={({ pressed }) => [styles.categoryButton, pressed && styles.pressed]}
+        >
+          <Text numberOfLines={1} style={styles.categoryLabel}>
+            {category}
+          </Text>
+          <ChevronDownIcon />
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tambah produk"
@@ -497,12 +444,12 @@ export default function HomeScreen() {
             <Pressable
               key={item}
               accessibilityRole="button"
-              accessibilityState={{ selected: category === item && activeTab === 'home' }}
+              accessibilityState={{ selected: category === item }}
               onPress={() => chooseCategory(item)}
               style={({ pressed }) => [styles.dropdownItem, pressed && styles.pressed]}
             >
               <Text style={styles.dropdownLabel}>{item}</Text>
-              {item === category && activeTab === 'home' ? <Text style={styles.dropdownCheck}>✓</Text> : null}
+              {item === category ? <Text style={styles.dropdownCheck}>✓</Text> : null}
             </Pressable>
           ))}
         </View>
@@ -533,8 +480,8 @@ export default function HomeScreen() {
 
       <View style={styles.mainContent}>
         <FlatList
-          key={`${viewMode}-${activeTab}-${category}`}
-          accessibilityLabel={isFavorite ? 'Daftar Paket Portal' : `Daftar produk ${category}`}
+          key={`${viewMode}-${category}`}
+          accessibilityLabel={`Daftar produk ${category}`}
           contentContainerStyle={[
             styles.productsContent,
             !isGrid && styles.listProductsContent,
@@ -588,29 +535,6 @@ export default function HomeScreen() {
         <Text style={styles.cartSummaryTotal}>{formatRupiah(total)}</Text>
       </Pressable>
 
-      <View style={styles.bottomNavigation}>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Home"
-          accessibilityState={{ selected: activeTab === 'home' }}
-          onPress={showHome}
-          style={({ pressed }) => [styles.tabButton, pressed && styles.pressed]}
-        >
-          <GridIcon
-            active={activeTab === 'home'}
-            muted={activeTab !== 'home'}
-          />
-        </Pressable>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Favorit, Paket Portal"
-          accessibilityState={{ selected: isFavorite }}
-          onPress={showFavorites}
-          style={({ pressed }) => [styles.tabButton, pressed && styles.pressed]}
-        >
-          <StarIcon active={isFavorite} />
-        </Pressable>
-      </View>
 
       <ProductActionSheet
         availableQuantity={availableActionQuantity}
@@ -942,29 +866,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
-  bottomNavigation: {
-    height: 72,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-evenly',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#D7D7D7',
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    backgroundColor: '#FFFFFF',
-  },
-  tabButton: { width: '40%', height: 60, alignItems: 'center', justifyContent: 'center' },
-  starWrap: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
-  star: { color: '#B8B8B8', fontSize: 23, lineHeight: 27 },
-  activeStar: { color: BRAND_YELLOW },
-  starRay: { position: 'absolute', width: 2, height: 6, borderRadius: 1, backgroundColor: '#B8B8B8' },
-  activeStarRay: { backgroundColor: BRAND_YELLOW },
-  starRayTop: { top: 0, left: 16 },
-  starRayRight: { top: 14, right: 0, width: 6, height: 2 },
-  starRayBottom: { bottom: 0, left: 16 },
-  starRayLeft: { top: 14, left: 0, width: 6, height: 2 },
-  starRayTopLeft: { top: 3, left: 4, transform: [{ rotate: '-45deg' }] },
-  starRayTopRight: { top: 3, right: 4, transform: [{ rotate: '45deg' }] },
-  starRayBottomLeft: { bottom: 3, left: 4, transform: [{ rotate: '45deg' }] },
-  starRayBottomRight: { bottom: 3, right: 4, transform: [{ rotate: '-45deg' }] },
 });

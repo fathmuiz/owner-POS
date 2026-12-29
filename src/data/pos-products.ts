@@ -1,5 +1,5 @@
-export type HomeCategory = 'Makanan' | 'Minuman';
-export type ProductCategory = HomeCategory | 'Paket Portal';
+export type HomeCategory = 'Makanan' | 'Minuman' | 'Paket Portal';
+export type ProductCategory = HomeCategory;
 export type ProductGroup = ProductCategory;
 
 export type ProductImageSource = number | { uri: string } | null;
