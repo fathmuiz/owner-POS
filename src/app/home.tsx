@@ -29,6 +29,7 @@ import { useCart } from '@/contexts/cart-context';
 import { useSlideMenu } from '@/contexts/slide-menu-context';
 import { getAccountProfile } from '@/data/account-profile';
 import { getCatalogProducts } from '@/data/product-catalog';
+import { getCurrentUser } from '@/data/auth';
 import type { HomeCategory, PosProduct } from '@/data/pos-products';
 
 const BRAND_RED = '#DA291C';
@@ -279,6 +280,13 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
+      getCurrentUser(database)
+        .then((user) => {
+          if (isActive && !user) router.replace('/');
+        })
+        .catch(() => {
+          if (isActive) router.replace('/');
+        });
       getCatalogProducts(database)
         .then((savedProducts) => {
           if (isActive) replaceCatalogProducts(savedProducts);

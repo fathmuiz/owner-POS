@@ -8,14 +8,20 @@ import {
   View,
 } from 'react-native';
 import { Stack, router } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { AuthError, loginUser } from '@/data/auth';
 import ScreenContainer from '@/components/screen-container';
 
 export default function LoginScreen() {
+  const database = useSQLiteContext();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (submitting) return;
     const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
     if (!isValidEmail) {
@@ -28,10 +34,22 @@ export default function LoginScreen() {
       return;
     }
 
-    Alert.alert(
-      'Login belum tersedia',
-      'Proses login belum terhubung ke backend.',
-    );
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      await loginUser(database, email, password);
+      router.replace('/home');
+    } catch (error) {
+      const message = error instanceof AuthError
+        ? error.message
+        : 'Terjadi kendala saat login. Coba lagi ya.';
+      // Alert bawaan tidak tampil di web, jadi pesan juga ditampilkan
+      // langsung di form supaya pengguna tahu apa yang salah.
+      setFormError(message);
+      Alert.alert('Login gagal', message);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleBack = () => {
@@ -115,12 +133,18 @@ export default function LoginScreen() {
           </View>
         </View>
 
+        {formError ? (
+          <Text accessibilityRole="alert" style={styles.formError}>{formError}</Text>
+        ) : null}
+
         <Pressable
           accessibilityRole="button"
+          accessibilityState={{ disabled: submitting }}
+          disabled={submitting}
           onPress={handleSubmit}
           style={({ pressed }) => [styles.submitButton, pressed && styles.pressed]}
         >
-          <Text style={styles.submitLabel}>Login</Text>
+          <Text style={styles.submitLabel}>{submitting ? 'Memproses...' : 'Login'}</Text>
         </Pressable>
 
         {__DEV__ ? (
@@ -266,6 +290,12 @@ const styles = StyleSheet.create({
     height: 5,
     borderRadius: 3,
     backgroundColor: '#000000',
+  },
+  formError: {
+    color: '#DA291C',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
   },
   submitButton: {
     height: 57,

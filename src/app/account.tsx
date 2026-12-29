@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,7 @@ import ScreenContainer from '@/components/screen-container';
 import HamburgerMenuButton from '@/components/hamburger-menu-button';
 import { useSlideMenu } from '@/contexts/slide-menu-context';
 import { getAccountProfile, type AccountProfile } from '@/data/account-profile';
+import { logoutUser } from '@/data/auth';
 
 const BRAND_RED = '#DA291C';
 const EMPTY_VALUE = 'Belum tersedia';
@@ -78,8 +80,33 @@ export default function AccountScreen() {
       ? 'Tidak dapat dimuat'
       : profile?.phone || EMPTY_VALUE;
 
+  const performLogout = async () => {
+    if (logoutInProgress.current) return;
+    logoutInProgress.current = true;
+
+    try {
+      await logoutUser(database);
+      router.replace('/');
+    } catch {
+      logoutInProgress.current = false;
+      Alert.alert(
+        'Gagal Keluar',
+        'Sesi tidak dapat diakhiri. Silakan coba lagi.',
+      );
+    }
+  };
+
   const handleLogout = () => {
     if (logoutInProgress.current) return;
+
+    // Alert bawaan tidak tampil di web, jadi konfirmasi memakai dialog
+    // browser di sana dan Alert native di perangkat.
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm('Apakah kamu yakin ingin keluar dari akun GepukPOS?')) {
+        void performLogout();
+      }
+      return;
+    }
 
     Alert.alert(
       'Keluar dari Akun?',
@@ -90,18 +117,7 @@ export default function AccountScreen() {
           text: 'Ya, Keluar',
           style: 'destructive',
           onPress: () => {
-            if (logoutInProgress.current) return;
-            logoutInProgress.current = true;
-
-            try {
-              router.replace('/');
-            } catch {
-              logoutInProgress.current = false;
-              Alert.alert(
-                'Gagal Keluar',
-                'Halaman Welcome tidak dapat dibuka. Silakan coba lagi.',
-              );
-            }
+            void performLogout();
           },
         },
       ],

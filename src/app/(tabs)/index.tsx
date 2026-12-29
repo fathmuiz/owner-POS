@@ -1,9 +1,30 @@
+import { useCallback } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { getCurrentUser } from '@/data/auth';
 import ScreenContainer from '@/components/screen-container';
 import WelcomeActionButton from '@/components/welcome-action-button';
 
 export default function WelcomeScreen() {
+  const database = useSQLiteContext();
+
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      getCurrentUser(database)
+        .then((user) => {
+          if (isActive && user) router.replace('/home');
+        })
+        .catch(() => {
+          // Tanpa sesi yang terbaca, pengguna tetap di halaman Welcome.
+        });
+      return () => {
+        isActive = false;
+      };
+    }, [database]),
+  );
+
   return (
     <ScreenContainer>
       <View style={styles.content}>
